@@ -38,7 +38,13 @@
   .dot.on { background:var(--accent); }
   a { color:var(--accent2); }
   .stage-chip { font-size:10px; border:1px solid var(--border); padding:2px 6px; border-radius:2px; text-transform:uppercase; letter-spacing:.05em; }
-  #map-board { position:relative; aspect-ratio:16/9; border:1px solid var(--border); background:#141816; overflow:hidden; border-radius:2px; }
+  #map-board { position:relative; aspect-ratio:16/9; border:1px solid var(--border); background:#141816; overflow:hidden; border-radius:2px; cursor:grab; }
+  #map-canvas { position:absolute; inset:0; transform-origin:0 0; will-change:transform; }
+  .map-token .map-token-label { position:absolute; top:100%; left:50%; transform:translateX(-50%); margin-top:2px; font-size:10px; font-weight:700; color:var(--text); background:rgba(0,0,0,.65); padding:1px 5px; border-radius:2px; white-space:nowrap; pointer-events:none; }
+  .handout-item { display:flex; gap:8px; align-items:center; width:100%; text-align:left; margin-bottom:6px; padding:8px 10px; }
+  #handout-modal { position:fixed; inset:0; background:rgba(0,0,0,.88); display:flex; align-items:center; justify-content:center; z-index:60; flex-direction:column; gap:10px; }
+  #handout-modal[hidden] { display:none !important; }
+  #handout-modal img { max-width:92vw; max-height:84vh; border:1px solid var(--border); }
   #map-img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
   #map-grid-overlay { position:absolute; inset:0; pointer-events:none; background-image:linear-gradient(rgba(255,255,255,.08) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.08) 1px,transparent 1px); background-size:40px 40px; }
   #map-tokens { position:absolute; inset:0; }
@@ -95,9 +101,11 @@
     <section class="card" id="map-card">
       <h2>Map / site board</h2>
       <div id="map-board">
-        <img id="map-img" alt="" hidden>
-        <div id="map-grid-overlay" hidden></div>
-        <div id="map-tokens"></div>
+        <div id="map-canvas">
+          <img id="map-img" alt="" hidden>
+          <div id="map-grid-overlay" hidden></div>
+          <div id="map-tokens"></div>
+        </div>
         <p id="map-empty" class="muted">No map set. The GM can upload a map image or generate a site plan — assets stay on the GM's PC (served by the hub).</p>
       </div>
       <div id="map-gm-controls" class="row" style="margin-top:8px;">
@@ -108,6 +116,12 @@
         <button id="map-clear" type="button">Clear map</button>
       </div>
       <p class="muted" id="map-status"></p>
+      <div class="row" id="map-view-controls" style="margin-top:6px;">
+        <button id="map-zoom-out" type="button">Zoom −</button>
+        <button id="map-zoom-in" type="button">Zoom +</button>
+        <button id="map-zoom-reset" type="button">Reset view</button>
+        <span class="muted">Drag background to pan · GM drags tokens to place them</span>
+      </div>
     </section>
     <section class="card">
       <h2>Tokens — party sheets &amp; turn order</h2>
@@ -137,6 +151,17 @@
       <div id="detail"><p class="muted">Click a party token to see its sheet dials here.</p></div>
       <p class="muted"><a href="/sheets/">Open character sheets →</a> · <a href="/">Back to hub desk</a></p>
     </section>
+    <section class="card" id="handouts-card">
+      <h2>Handouts</h2>
+      <div id="handout-list"><p class="muted">No handouts yet. The GM uploads document/evidence images here; players click to read them full-screen.</p></div>
+      <div class="row" id="handout-gm-controls" style="margin-top:8px;">
+        <label style="margin:0;"><span>Upload handout image</span><input id="handout-upload" type="file" accept="image/png,image/jpeg,image/webp" style="width:auto;"></label>
+      </div>
+    </section>
+  </div>
+  <div id="handout-modal" hidden>
+    <img id="handout-modal-img" alt="">
+    <button id="handout-modal-close" type="button">Close</button>
   </div>
 </main>
 <script>
@@ -491,6 +516,7 @@
       b.type = 'button'; b.className = 'map-token';
       b.textContent = initials(sh.name);
       b.title = sh.name;
+      const lab1 = document.createElement('span'); lab1.className = 'map-token-label'; lab1.textContent = sh.name; b.appendChild(lab1);
       place(b, 'sheet:' + sh.id, i, 22);
       attachMapTokenDrag(b, 'sheet:' + sh.id, () => { selectedSheetId = sh.id; renderDetail(); });
       layer.appendChild(b);
@@ -500,6 +526,7 @@
       b.type = 'button'; b.className = 'map-token npc' + (n.active ? ' active' : '');
       b.textContent = initials(n.name || '?');
       b.title = (n.name || 'NPC') + (n.init ? ' · ' + n.init : '');
+      const lab2 = document.createElement('span'); lab2.className = 'map-token-label'; lab2.textContent = n.name || 'NPC'; b.appendChild(lab2);
       place(b, 'npc:' + i + ':' + (n.name || ''), i, 68);
       attachMapTokenDrag(b, 'npc:' + i + ':' + (n.name || ''), () => {
         const list = loadNpcs();
@@ -523,14 +550,14 @@
       if (role !== 'gm' || !el.hasPointerCapture?.(e.pointerId)) return;
       if (Math.abs(e.clientX - startX) + Math.abs(e.clientY - startY) < 5) return;
       dragged = true;
-      const board = $('map-board').getBoundingClientRect();
+      const board = $('map-canvas').getBoundingClientRect();
       const x = Math.max(2, Math.min(98, (e.clientX - board.left) / board.width * 100));
       const y = Math.max(4, Math.min(96, (e.clientY - board.top) / board.height * 100));
       el.style.left = x + '%'; el.style.top = y + '%';
     });
     el.addEventListener('pointerup', (e) => {
       if (dragged) {
-        const board = $('map-board').getBoundingClientRect();
+        const board = $('map-canvas').getBoundingClientRect();
         const x = Math.max(0, Math.min(100, (e.clientX - board.left) / board.width * 100));
         const y = Math.max(0, Math.min(100, (e.clientY - board.top) / board.height * 100));
         const vtt = loadVtt();
@@ -545,6 +572,48 @@
     });
   }
 
+  let mapView = { scale: 1, tx: 0, ty: 0 };
+  function applyMapView(){
+    const cv = $('map-canvas');
+    if (cv) cv.style.transform = 'translate(' + mapView.tx + 'px,' + mapView.ty + 'px) scale(' + mapView.scale + ')';
+  }
+  function renderHandouts(){
+    const box = $('handout-list');
+    if (!box) return;
+    box.replaceChildren();
+    const controls = $('handout-gm-controls');
+    if (controls) controls.style.display = role === 'gm' ? '' : 'none';
+    const list = assets.filter(a => String(a.name || '').startsWith('Handout:'));
+    if (!list.length) { box.appendChild(Object.assign(document.createElement('p'), { className: 'muted', textContent: 'No handouts yet.' + (role === 'gm' ? ' Upload one below.' : '') })); return; }
+    for (const a of list) {
+      const row = document.createElement('div');
+      row.className = 'row';
+      const open = document.createElement('button');
+      open.type = 'button'; open.className = 'handout-item'; open.style.flex = '1';
+      open.textContent = String(a.name).slice('Handout:'.length).trim() || a.name;
+      open.addEventListener('click', () => {
+        const modal = $('handout-modal');
+        const img = $('handout-modal-img');
+        if (modal && img) { img.src = a.dataUrl; modal.hidden = false; }
+      });
+      row.appendChild(open);
+      if (role === 'gm') {
+        const del = document.createElement('button');
+        del.type = 'button'; del.textContent = 'Delete';
+        del.addEventListener('click', async () => {
+          if (!confirm('Delete this handout?')) return;
+          try {
+            const r = await fetch(API + '/api/gm/assets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'delete', game, campaignId: campaignId || undefined, id: a.id, role: 'gm' }) });
+            if (!r.ok) throw new Error('delete failed ' + r.status);
+            await fetchAll();
+          } catch (err) { const ms = $('map-status'); if (ms) ms.textContent = 'Handout delete failed: ' + err.message; }
+        });
+        row.appendChild(del);
+      }
+      box.appendChild(row);
+    }
+  }
+
   function renderAll(){
     renderScene();
     renderTokens();
@@ -553,6 +622,7 @@
     renderLog();
     renderLoops();
     renderMap();
+    renderHandouts();
   }
   $('game-select').value = game;
   $('game-select').addEventListener('change', async () => {
@@ -628,6 +698,44 @@
   $('map-asset-select').addEventListener('change', (e) => { saveVtt({ mapAssetId: e.target.value || null }); renderMap(); });
   $('map-grid-toggle').addEventListener('click', () => { saveVtt({ grid: !loadVtt().grid }); renderMap(); });
   $('map-clear').addEventListener('click', () => { saveVtt({ mapAssetId: null }); renderMap(); });
+
+  $('map-zoom-in').addEventListener('click', () => { mapView.scale = Math.min(4, mapView.scale * 1.25); applyMapView(); });
+  $('map-zoom-out').addEventListener('click', () => { mapView.scale = Math.max(0.5, mapView.scale / 1.25); applyMapView(); });
+  $('map-zoom-reset').addEventListener('click', () => { mapView = { scale: 1, tx: 0, ty: 0 }; applyMapView(); });
+  {
+    const boardEl = $('map-board');
+    let panning = null;
+    boardEl.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('.map-token')) return;
+      panning = { x: e.clientX, y: e.clientY, tx: mapView.tx, ty: mapView.ty };
+      boardEl.setPointerCapture(e.pointerId);
+      boardEl.style.cursor = 'grabbing';
+    });
+    boardEl.addEventListener('pointermove', (e) => {
+      if (!panning) return;
+      mapView.tx = panning.tx + (e.clientX - panning.x);
+      mapView.ty = panning.ty + (e.clientY - panning.y);
+      applyMapView();
+    });
+    const endPan = () => { panning = null; boardEl.style.cursor = 'grab'; };
+    boardEl.addEventListener('pointerup', endPan);
+    boardEl.addEventListener('pointercancel', endPan);
+  }
+  $('handout-upload').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const status = (t) => { const ms = $('map-status'); if (ms) ms.textContent = t; };
+    try {
+      if (!connected) { status('Connect to the hub to store handouts (GM PC stays the source of truth).'); return; }
+      const dataUrl = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); });
+      const asset = await saveAsset('Handout: ' + (file.name || 'handout'), dataUrl);
+      status('Handout uploaded: ' + asset.name);
+      await fetchAll();
+    } catch (err) { status('Handout upload failed: ' + err.message); }
+    e.target.value = '';
+  });
+  $('handout-modal-close').addEventListener('click', () => { $('handout-modal').hidden = true; });
+  $('handout-modal').addEventListener('click', (e) => { if (e.target === $('handout-modal')) $('handout-modal').hidden = true; });
 
   setInterval(() => {
     const ae = document.activeElement;

@@ -240,8 +240,7 @@
     dirty = false;
     $('editor-title').textContent = sheet ? sheet.name : 'New sheet';
     $('sheet-name').value = sheet?.name || '';
-    const nameDisabled = role === 'player' && !!sheet && !creationComplete(sheet) && (sheet.creation?.stages || {})[Object.keys(sheet.creation?.stages || {})[0]] !== 'open';
-    $('sheet-name').disabled = role === 'player' && !!sheet && !creationComplete(sheet);
+    $('sheet-name').disabled = false; // name is always editable (not a staged field)
     $('sheet-delete').hidden = !sheet || role !== 'gm';
     renderStageTracker(sheet);
     const box = $('sheet-fields');

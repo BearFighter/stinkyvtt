@@ -116,6 +116,7 @@
         <label style="margin:0;"><span>Set map</span><select id="map-asset-select" style="width:auto;"></select></label>
         <button id="map-grid-toggle" type="button">Toggle grid</button>
         <button id="map-clear" type="button">Clear map</button>
+        <button id="map-delete" type="button">Delete map asset</button>
       </div>
       <p class="muted" id="map-status"></p>
       <div class="row" id="map-view-controls" style="margin-top:6px;">
@@ -720,6 +721,18 @@
   $('map-asset-select').addEventListener('change', (e) => { saveVtt({ mapAssetId: e.target.value || null }); renderMap(); });
   $('map-grid-toggle').addEventListener('click', () => { saveVtt({ grid: !loadVtt().grid }); renderMap(); });
   $('map-clear').addEventListener('click', () => { saveVtt({ mapAssetId: null }); renderMap(); });
+  $('map-delete').addEventListener('click', async () => {
+    const id = loadVtt().mapAssetId;
+    const status = (t) => { const el = $('map-status'); if (el) el.textContent = t; };
+    if (!id) { status('No map asset set.'); return; }
+    if (!confirm('Delete the current map asset? It is removed from the hub (GM PC) for this campaign.')) return;
+    try {
+      const r = await fetch(API + '/api/gm/assets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'delete', game, campaignId: campaignId || undefined, id, role: 'gm' }) });
+      if (!r.ok) throw new Error('delete failed ' + r.status);
+      status('Map asset deleted.');
+      await fetchAll();
+    } catch (err) { status('Delete failed: ' + err.message); }
+  });
 
   $('map-zoom-in').addEventListener('click', () => { mapView.scale = Math.min(4, mapView.scale * 1.25); applyMapView(); });
   $('map-zoom-out').addEventListener('click', () => { mapView.scale = Math.max(0.5, mapView.scale / 1.25); applyMapView(); });

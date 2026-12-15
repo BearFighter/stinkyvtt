@@ -46,6 +46,8 @@
   .map-token.active { outline:2px solid var(--accent); }
   .map-token.npc { border-color:#d8a93c; border-radius:6px; }
   #map-empty { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; padding:12px; }
+
+  #clocks.role-player .pip { pointer-events:none; opacity:.7; }
 </style>
 </head>
 <body>
@@ -154,12 +156,26 @@
   let assets = [];
   let runCache = null;
   let runTimer = null;
-  function queueRunPost(payload){ if(!connected) return; clearTimeout(runTimer); runTimer = setTimeout(async () => { try { const r = await fetch(API + '/api/gm/run', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ game, campaignId: campaignId || undefined, ...payload }) }); if (r.ok) { const b = await r.json().catch(() => null); if (b?.run) runCache = b.run; } } catch {} }, 400); }
+  let pendingVttSync = null;
+  function flushVttSync(){
+    if (!pendingVttSync) return;
+    const p = pendingVttSync; pendingVttSync = null;
+    fetch(API + '/api/gm/run', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ game: p._game, campaignId: p._cid, kind: 'all', session: p.session, clocks: p.clocks, npcs: p.npcs, vtt: p.vtt }) })
+      .then(r => r.ok ? r.json() : Promise.reject(new Error('run save ' + r.status)))
+      .then(b => { if (b?.run) runCache = b.run; })
+      .catch(() => { if (!pendingVttSync) pendingVttSync = p; });
+  }
+  function queueRunPost(payload){
+    if (!connected) return;
+    pendingVttSync = { ...(pendingVttSync || {}), ...payload, _game: game, _cid: campaignId };
+    clearTimeout(runTimer);
+    runTimer = setTimeout(flushVttSync, 400);
+  }
 
   const PRIMARY_DIAL = {
     'soulbound': { inc: 'woundsUsed', total: 'toughness', label: 'Wounds used / Toughness' },
     'dark-heresy': { inc: 'woundsTaken', total: 'woundsTotal', label: 'Damage taken / Wounds total' },
-    'delta-green': null,
+    'delta-green': { inc: 'hp', label: 'Hit Points' },
     'shadowrun-6e': null,
   };
   function runPrefix(){ return connected ? ('qwen-hub-' ) : 'vtt-local-'; }
@@ -223,11 +239,16 @@
     if (document.activeElement !== scene) scene.value = s.scene || '';
     if (document.activeElement !== obj) obj.value = s.objective || '';
     $('round-label').textContent = 'Round ' + (s.round ?? 0);
+    if (scene) scene.readOnly = role !== 'gm';
+    if (obj) obj.readOnly = role !== 'gm';
+    $('round-inc').disabled = role !== 'gm';
+    $('round-dec').disabled = role !== 'gm';
     const npcs = loadNpcs();
     const active = npcs.find(n => n.active);
     $('active-turn-line').textContent = active ? ('Active turn: ' + (active.name || '?')) : (s.turn ? ('Active turn: ' + s.turn) : 'No active turn set.');
   }
   function dialText(sheet){
+    if (game === 'delta-green') return 'HP ' + (sheet.data?.hp ?? 0) + ' · WP ' + (sheet.data?.wp ?? 0) + ' · SAN ' + (sheet.data?.san ?? 0) + ' · BP ' + (sheet.data?.bp ?? 0);
     const d = PRIMARY_DIAL[game];
     if (!d) return sheet.data?.status || sheet.data?.concept || '';
     const inc = sheet.data?.[d.inc] ?? 0;
@@ -272,8 +293,9 @@
         const adj = async (delta) => {
           const cur = Number(sh.data?.[d.inc] || 0);
           const next = Math.max(0, cur + delta);
+          const prevData = sh.data;
           sh.data = { ...sh.data, [d.inc]: next };
-          await saveSheetDial(sh, d.inc, next);
+          try { await saveSheetDial(sh, d.inc, next); } catch (err) { sh.data = prevData; const ms = $('map-status'); if (ms) ms.textContent = 'Dial save refused: ' + err.message; }
           renderTokens(); renderDetail();
         };
         minus.addEventListener('click', (e) => { e.stopPropagation(); adj(-1); });
@@ -297,13 +319,11 @@
   async function saveSheetDial(sheet, key, value){
     const data = { ...sheet.data, [key]: value };
     if (connected) {
-      try {
-        const r = await fetch(API + '/api/gm/sheets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game, campaignId: campaignId || undefined, id: sheet.id, name: sheet.name, data, role: 'gm' }) });
-        const body = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(body.error || ('save failed ' + r.status));
-        sheet.data = body.data || data;
-        return;
-      } catch (e) { /* fall through to local */ }
+      const r = await fetch(API + '/api/gm/sheets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game, campaignId: campaignId || undefined, id: sheet.id, name: sheet.name, data, role }) });
+      const body = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(body.error || ('save failed ' + r.status));
+      sheet.data = body.data || data;
+      return;
     }
     try {
       const k = 'sheet-bridge:' + game + ':' + (campaignId || 'local');
@@ -312,6 +332,7 @@
       if (i >= 0) { list[i].data = data; localStorage.setItem(k, JSON.stringify(list)); }
     } catch {}
   }
+
   function renderDetail(){
     const box = $('detail');
     const sh = sheets.find(s => s.id === selectedSheetId);
@@ -327,6 +348,7 @@
   }
   function renderClocks(){
     const box = $('clocks');
+    box.classList.toggle('role-player', role !== 'gm');
     box.replaceChildren();
     const list = loadClocks();
     if (!list.length) { box.appendChild(Object.assign(document.createElement('p'), { className: 'muted', textContent: 'No clocks yet — add them in the GM Desk Run panel.' })); return; }
@@ -478,8 +500,8 @@
       b.type = 'button'; b.className = 'map-token npc' + (n.active ? ' active' : '');
       b.textContent = initials(n.name || '?');
       b.title = (n.name || 'NPC') + (n.init ? ' · ' + n.init : '');
-      place(b, 'npc:' + (n.name || i), i, 68);
-      attachMapTokenDrag(b, 'npc:' + (n.name || i), () => {
+      place(b, 'npc:' + i + ':' + (n.name || ''), i, 68);
+      attachMapTokenDrag(b, 'npc:' + i + ':' + (n.name || ''), () => {
         const list = loadNpcs();
         list.forEach((x, j) => { x.active = j === i; });
         saveNpcs(list);
@@ -551,7 +573,7 @@
   $('round-dec').addEventListener('click', () => { const s = loadSession(); saveSession({ round: Math.max(0, (Number(s.round) || 0) - 1) }); renderScene(); });
   $('next-turn').addEventListener('click', () => {
     const list = loadNpcs();
-    if (!list.length) return;
+    if (!list.length) { if (sheets.length) { const curName = loadSession().turn || ''; let ix = sheets.findIndex(s => s.name === curName); ix = ix < 0 ? 0 : (ix + 1) % sheets.length; selectedSheetId = sheets[ix].id; saveSession({ turn: sheets[ix].name || '' }); renderTokens(); renderScene(); renderDetail(); } return; }
     let idx = list.findIndex(x => x.active);
     idx = idx < 0 ? 0 : (idx + 1) % list.length;
     list.forEach((x, j) => { x.active = j === idx; });

@@ -498,6 +498,7 @@
       const none = document.createElement('option'); none.value = ''; none.textContent = '(no map)';
       sel.appendChild(none);
       for (const a of assets) {
+        if (String(a.name || '').startsWith('Handout:')) continue;
         const opt = document.createElement('option'); opt.value = a.id; opt.textContent = a.name;
         if (a.id === vtt.mapAssetId) opt.selected = true;
         sel.appendChild(opt);

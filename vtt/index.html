@@ -1,0 +1,619 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VTT Board — Qwen Hub</title>
+<style>
+  :root { --bg:#0b0f0c; --panel:#121812; --border:#2e4a36; --text:#e4efe4; --muted:#93ad98; --accent:#7fb36a; --accent2:#d2c06a; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,Segoe UI,Arial,sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:12px 18px; border-bottom:1px solid var(--border); display:flex; gap:12px; flex-wrap:wrap; align-items:end; justify-content:space-between; }
+  h1 { font-size:18px; letter-spacing:.1em; text-transform:uppercase; margin:0; }
+  h2 { font-size:12px; letter-spacing:.1em; text-transform:uppercase; margin:0 0 8px; color:var(--accent2); }
+  main { max-width:1200px; margin:0 auto; padding:14px; display:grid; grid-template-columns:1fr 340px; gap:14px; }
+  @media (max-width:900px){ main{ grid-template-columns:1fr; } }
+  .card { border:1px solid var(--border); border-left:3px solid var(--accent); background:var(--panel); padding:12px 14px; border-radius:2px; margin-bottom:12px; }
+  select, input, textarea { font:inherit; font-size:13px; padding:7px 9px; border:1px solid var(--border); background:rgba(0,0,0,.25); color:var(--text); border-radius:2px; }
+  label { display:flex; flex-direction:column; gap:4px; font-size:11px; color:var(--muted); margin-bottom:8px; }
+  label > span { font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:10px; }
+  button { font:inherit; font-size:12px; padding:6px 10px; border:1px solid var(--border); background:rgba(0,0,0,.2); color:var(--text); border-radius:2px; cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#071007; font-weight:700; }
+  button:hover { border-color:var(--accent2); }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .muted { color:var(--muted); font-size:12px; }
+  .tokens { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; }
+  .token { border:1px solid var(--border); background:rgba(0,0,0,.2); padding:10px; border-radius:2px; cursor:pointer; text-align:left; width:100%; color:var(--text); font:inherit; }
+  .token:hover { border-color:var(--accent2); }
+  .token.active { outline:2px solid var(--accent2); }
+  .token .avatar { width:38px; height:38px; border-radius:50%; border:2px solid var(--accent2); display:flex; align-items:center; justify-content:center; font-weight:800; margin-bottom:6px; background:rgba(0,0,0,.35); }
+  .token .tname { font-weight:700; font-size:13px; display:block; }
+  .token .tsub { font-size:11px; color:var(--muted); display:block; margin-top:2px; }
+  .token .dial { font-size:12px; margin-top:6px; display:block; }
+  .pip { width:18px; height:18px; border:1px solid var(--border); background:rgba(0,0,0,.25); padding:0; border-radius:2px; cursor:pointer; }
+  .pip.filled { background:var(--accent); }
+  .clockrow { border:1px solid var(--border); padding:8px; margin-bottom:8px; background:rgba(0,0,0,.15); }
+  .logline { font-size:12px; padding:4px 0; border-bottom:1px solid rgba(255,255,255,.06); }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:#c0392b; margin-right:6px; }
+  .dot.on { background:var(--accent); }
+  a { color:var(--accent2); }
+  .stage-chip { font-size:10px; border:1px solid var(--border); padding:2px 6px; border-radius:2px; text-transform:uppercase; letter-spacing:.05em; }
+  #map-board { position:relative; aspect-ratio:16/9; border:1px solid var(--border); background:#141816; overflow:hidden; border-radius:2px; }
+  #map-img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+  #map-grid-overlay { position:absolute; inset:0; pointer-events:none; background-image:linear-gradient(rgba(255,255,255,.08) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.08) 1px,transparent 1px); background-size:40px 40px; }
+  #map-tokens { position:absolute; inset:0; }
+  .map-token { position:absolute; transform:translate(-50%,-50%); width:34px; height:34px; border-radius:50%; border:2px solid var(--accent2); background:rgba(10,14,10,.85); color:var(--text); font-weight:800; font-size:12px; display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:none; user-select:none; }
+  .map-token.active { outline:2px solid var(--accent); }
+  .map-token.npc { border-color:#d8a93c; border-radius:6px; }
+  #map-empty { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; padding:12px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>VTT Board</h1>
+    <p class="muted" style="margin:4px 0 0;">Theatre-of-the-mind board: scene, tokens (sheets + turn order), clocks, log. Live when the hub is reachable; local storage otherwise.</p>
+  </div>
+  <div class="row">
+    <label style="margin:0;"><span>View as</span>
+      <select id="role-select">
+        <option value="player">Player</option>
+        <option value="gm">GM</option>
+      </select>
+    </label>
+    <div class="status muted"><span class="dot" id="dot"></span><span id="status-text">connecting…</span></div>
+  </div>
+</header>
+<main>
+  <div>
+    <section class="card">
+      <div class="row" style="justify-content:space-between;">
+        <div class="row">
+          <label style="margin:0;"><span>System</span>
+            <select id="game-select">
+              <option value="soulbound">Soulbound</option>
+              <option value="dark-heresy">Dark Heresy</option>
+              <option value="delta-green">Delta Green</option>
+              <option value="shadowrun-6e">Shadowrun 6e</option>
+            </select>
+          </label>
+          <label style="margin:0;"><span>Campaign</span><select id="campaign-select"></select></label>
+        </div>
+        <div class="row">
+          <button id="round-dec" type="button">−</button>
+          <span id="round-label" style="font-weight:700;">Round 0</span>
+          <button id="round-inc" type="button">+</button>
+          <button id="next-turn" class="primary" type="button">Next turn</button>
+        </div>
+      </div>
+      <label style="margin-top:10px;"><span>Scene — what is happening</span><input id="scene-input" type="text" maxlength="200" placeholder="Current scene / situation"></label>
+      <label><span>Objective / stakes</span><input id="objective-input" type="text" maxlength="240" placeholder="What matters right now?"></label>
+      <p class="muted" id="active-turn-line"></p>
+    </section>
+    <section class="card" id="map-card">
+      <h2>Map / site board</h2>
+      <div id="map-board">
+        <img id="map-img" alt="" hidden>
+        <div id="map-grid-overlay" hidden></div>
+        <div id="map-tokens"></div>
+        <p id="map-empty" class="muted">No map set. The GM can upload a map image or generate a site plan — assets stay on the GM's PC (served by the hub).</p>
+      </div>
+      <div id="map-gm-controls" class="row" style="margin-top:8px;">
+        <label style="margin:0;"><span>Upload map image</span><input id="map-upload" type="file" accept="image/png,image/jpeg,image/webp" style="width:auto;"></label>
+        <button id="map-generate" type="button">Generate site map</button>
+        <label style="margin:0;"><span>Set map</span><select id="map-asset-select" style="width:auto;"></select></label>
+        <button id="map-grid-toggle" type="button">Toggle grid</button>
+        <button id="map-clear" type="button">Clear map</button>
+      </div>
+      <p class="muted" id="map-status"></p>
+    </section>
+    <section class="card">
+      <h2>Tokens — party sheets &amp; turn order</h2>
+      <div class="tokens" id="tokens"></div>
+      <p class="muted" id="selected-line"></p>
+    </section>
+    <section class="card">
+      <h2>Quick log</h2>
+      <div class="row">
+        <input id="log-input" type="text" maxlength="500" placeholder="Log what just happened…" style="flex:1;">
+        <button id="log-add" class="primary" type="button">Add</button>
+      </div>
+      <div id="log-list" style="margin-top:8px;"></div>
+    </section>
+  </div>
+  <div>
+    <section class="card">
+      <h2>Clocks</h2>
+      <div id="clocks"></div>
+    </section>
+    <section class="card" id="loops-card">
+      <h2>Open loops (GM only)</h2>
+      <div id="loops"><p class="muted">Connect to the hub to load open notes.</p></div>
+    </section>
+    <section class="card">
+      <h2>Sheet detail</h2>
+      <div id="detail"><p class="muted">Click a party token to see its sheet dials here.</p></div>
+      <p class="muted"><a href="/sheets/">Open character sheets →</a> · <a href="/">Back to hub desk</a></p>
+    </section>
+  </div>
+</main>
+<script>
+(function(){
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const params = new URLSearchParams(location.search);
+  let game = params.get('game') || localStorage.getItem('sheet-bridge-game') || 'soulbound';
+  let campaignId = params.get('campaign') || localStorage.getItem('qwen-hub-campaign:' + game) || '';
+  const sameOriginHub = (location.hostname === '127.0.0.1' || location.hostname === 'localhost') && location.port === '3000';
+  const API = sameOriginHub ? '' : 'http://127.0.0.1:3000';
+  let connected = false;
+  let state = null;
+  let sheets = [];
+  let selectedSheetId = null;
+  let role = localStorage.getItem('vtt-role') || 'player';
+  let assets = [];
+  let runCache = null;
+  let runTimer = null;
+  function queueRunPost(payload){ if(!connected) return; clearTimeout(runTimer); runTimer = setTimeout(async () => { try { const r = await fetch(API + '/api/gm/run', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ game, campaignId: campaignId || undefined, ...payload }) }); if (r.ok) { const b = await r.json().catch(() => null); if (b?.run) runCache = b.run; } } catch {} }, 400); }
+
+  const PRIMARY_DIAL = {
+    'soulbound': { inc: 'woundsUsed', total: 'toughness', label: 'Wounds used / Toughness' },
+    'dark-heresy': { inc: 'woundsTaken', total: 'woundsTotal', label: 'Damage taken / Wounds total' },
+    'delta-green': null,
+    'shadowrun-6e': null,
+  };
+  function runPrefix(){ return connected ? ('qwen-hub-' ) : 'vtt-local-'; }
+  function runKey(kind){
+    if (connected) return 'qwen-hub-' + kind + ':' + game + ':' + (campaignId || 'legacy');
+    return 'vtt-local-' + kind + ':' + game + ':' + (campaignId || 'local');
+  }
+  function readRun(kind, fb){
+    try { const v = JSON.parse(localStorage.getItem(runKey(kind)) || 'null'); if (v !== null) return v; } catch {}
+    if (connected) { try { const l = JSON.parse(localStorage.getItem('qwen-hub-' + kind + ':' + game + ':legacy') || 'null'); if (l !== null) return l; } catch {} }
+    return fb;
+  }
+  function writeRun(kind, val){ try { localStorage.setItem(runKey(kind), JSON.stringify(val)); } catch {} }
+  function loadSession(){ if (connected && runCache) return runCache.session || {}; return readRun('session', {}); }
+  function saveSession(patch){ const cur = { ...loadSession(), ...patch, updatedAt: new Date().toISOString() }; if (connected) { runCache = { ...(runCache || { clocks: [], npcs: [] }), session: cur }; queueRunPost({ kind: 'session', session: cur }); } writeRun('session', cur); return cur; }
+  function loadClocks(){ if (connected && runCache) return Array.isArray(runCache.clocks) ? runCache.clocks : []; const v = readRun('clocks', []); return Array.isArray(v) ? v : []; }
+  function saveClocks(list){ const clean = list.slice(0, 30); if (connected) { runCache = { ...(runCache || { session: {}, npcs: [] }), clocks: clean }; queueRunPost({ kind: 'clocks', clocks: clean }); } writeRun('clocks', clean); }
+  function loadNpcs(){ if (connected && runCache) return Array.isArray(runCache.npcs) ? runCache.npcs : []; const v = readRun('npcs', []); return Array.isArray(v) ? v : []; }
+  function saveNpcs(list){ const clean = list.slice(0, 60); if (connected) { runCache = { ...(runCache || { session: {}, clocks: [] }), npcs: clean }; queueRunPost({ kind: 'npcs', npcs: clean }); } writeRun('npcs', clean); }
+  function esc(s){ return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  function initials(name){ return String(name || '?').trim().split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase(); }
+  function setStatus(txt, on){ $('status-text').textContent = txt; $('dot').className = 'dot' + (on ? ' on' : ''); }
+
+  async function fetchAll(){
+    try {
+      const r = await fetch(API + '/api/gm/state?game=' + encodeURIComponent(game) + (campaignId ? '&campaign=' + encodeURIComponent(campaignId) : ''), { headers: { 'Accept': 'application/json' } });
+      if (!r.ok) throw new Error('state ' + r.status);
+      state = await r.json();
+      connected = true;
+      campaignId = state.activeCampaign?.id || campaignId || '';
+      sheets = state.sheets || [];
+      runCache = state.run || null;
+      try { const ar = await fetch(API + '/api/gm/assets?game=' + encodeURIComponent(game) + (campaignId ? '&campaign=' + encodeURIComponent(campaignId) : '')); if (ar.ok) assets = (await ar.json()).assets || []; } catch {}
+      setStatus('Connected — live board (' + game + (state.activeCampaign ? ' · ' + state.activeCampaign.name : ' · no campaign') + ')', true);
+    } catch (e) {
+      connected = false;
+      // offline: sheets from the bridge's local store
+      try { const v = JSON.parse(localStorage.getItem('sheet-bridge:' + game + ':' + (campaignId || 'local')) || '[]'); sheets = Array.isArray(v) ? v : []; } catch { sheets = []; }
+      setStatus('Offline — local board (hub unreachable at ' + API + ')', false);
+    }
+    renderCampaigns();
+    renderAll();
+  }
+  function renderCampaigns(){
+    const sel = $('campaign-select');
+    sel.replaceChildren();
+    const camps = state?.campaigns || [];
+    if (!camps.length) {
+      const opt = document.createElement('option'); opt.value = ''; opt.textContent = connected ? '(no campaigns on hub)' : '(local only)';
+      sel.appendChild(opt); return;
+    }
+    for (const c of camps) {
+      const opt = document.createElement('option'); opt.value = c.id; opt.textContent = c.name;
+      if (c.id === campaignId) opt.selected = true;
+      sel.appendChild(opt);
+    }
+  }
+  function renderScene(){
+    const s = loadSession();
+    const scene = $('scene-input'), obj = $('objective-input');
+    if (document.activeElement !== scene) scene.value = s.scene || '';
+    if (document.activeElement !== obj) obj.value = s.objective || '';
+    $('round-label').textContent = 'Round ' + (s.round ?? 0);
+    const npcs = loadNpcs();
+    const active = npcs.find(n => n.active);
+    $('active-turn-line').textContent = active ? ('Active turn: ' + (active.name || '?')) : (s.turn ? ('Active turn: ' + s.turn) : 'No active turn set.');
+  }
+  function dialText(sheet){
+    const d = PRIMARY_DIAL[game];
+    if (!d) return sheet.data?.status || sheet.data?.concept || '';
+    const inc = sheet.data?.[d.inc] ?? 0;
+    const tot = sheet.data?.[d.total] ?? 0;
+    return d.label.split(' /')[0] + ': ' + inc + (tot ? '/' + tot : '');
+  }
+  function renderTokens(){
+    const box = $('tokens');
+    box.replaceChildren();
+    const npcs = loadNpcs();
+    const activeName = npcs.find(n => n.active)?.name || '';
+    const addToken = (name, sub, dialHtml, onClick, isActive, extra) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'token' + (isActive ? ' active' : '');
+      b.innerHTML = '<span class="avatar">' + esc(initials(name)) + '</span><span class="tname">' + esc(name || '?') + '</span>' + (sub ? '<span class="tsub">' + esc(sub) + '</span>' : '') + (dialHtml || '');
+      b.addEventListener('click', onClick);
+      box.appendChild(b);
+      if (extra) box.appendChild(extra);
+      return b;
+    };
+    if (!sheets.length && !npcs.length) {
+      box.appendChild(Object.assign(document.createElement('p'), { className: 'muted', textContent: 'No tokens yet. Create character sheets in the bridge, or add combatants in the Desk turn order.' }));
+      return;
+    }
+    for (const sh of sheets) {
+      const d = PRIMARY_DIAL[game];
+      let dialHtml = '';
+      if (d) {
+        dialHtml = '<span class="dial">' + esc(dialText(sh)) + '</span>';
+      } else if (sh.data?.status) {
+        dialHtml = '<span class="dial">' + esc(sh.data.status) + '</span>';
+      }
+      const isActive = activeName && activeName === sh.name;
+      addToken(sh.name, sh.data?.concept || '', dialHtml, () => { selectedSheetId = sh.id; renderDetail(); renderTokens(); }, isActive);
+      if (d) {
+        const ctl = document.createElement('div');
+        ctl.className = 'row';
+        ctl.style.margin = '4px 0 2px';
+        const minus = document.createElement('button'); minus.type = 'button'; minus.textContent = '−';
+        const plus = document.createElement('button'); plus.type = 'button'; plus.textContent = '+';
+        const adj = async (delta) => {
+          const cur = Number(sh.data?.[d.inc] || 0);
+          const next = Math.max(0, cur + delta);
+          sh.data = { ...sh.data, [d.inc]: next };
+          await saveSheetDial(sh, d.inc, next);
+          renderTokens(); renderDetail();
+        };
+        minus.addEventListener('click', (e) => { e.stopPropagation(); adj(-1); });
+        plus.addEventListener('click', (e) => { e.stopPropagation(); adj(1); });
+        ctl.append(minus, plus, Object.assign(document.createElement('span'), { className: 'muted', textContent: d.label }));
+        const wrapTok = box.lastChild;
+        if (wrapTok) wrapTok.after(ctl);
+      }
+    }
+    npcs.forEach((n, i) => {
+      const sub = [n.init ? 'Init ' + n.init : '', n.stat || ''].filter(Boolean).join(' · ');
+      addToken(n.name || '(unnamed)', sub, '', () => {
+        const list = loadNpcs();
+        list.forEach((x, j) => { x.active = j === i; });
+        saveNpcs(list);
+        saveSession({ turn: loadNpcs()[i]?.name || '' });
+        renderTokens(); renderScene();
+      }, !!n.active);
+    });
+  }
+  async function saveSheetDial(sheet, key, value){
+    const data = { ...sheet.data, [key]: value };
+    if (connected) {
+      try {
+        const r = await fetch(API + '/api/gm/sheets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game, campaignId: campaignId || undefined, id: sheet.id, name: sheet.name, data, role: 'gm' }) });
+        const body = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(body.error || ('save failed ' + r.status));
+        sheet.data = body.data || data;
+        return;
+      } catch (e) { /* fall through to local */ }
+    }
+    try {
+      const k = 'sheet-bridge:' + game + ':' + (campaignId || 'local');
+      const list = JSON.parse(localStorage.getItem(k) || '[]');
+      const i = list.findIndex(s => s.id === sheet.id);
+      if (i >= 0) { list[i].data = data; localStorage.setItem(k, JSON.stringify(list)); }
+    } catch {}
+  }
+  function renderDetail(){
+    const box = $('detail');
+    const sh = sheets.find(s => s.id === selectedSheetId);
+    if (!sh) { box.innerHTML = '<p class="muted">Click a party token to see its sheet dials here.</p>'; return; }
+    const stageTxt = sh.creation?.stages ? Object.entries(sh.creation.stages).filter(([, v]) => v === 'approved').length + '/' + Object.keys(sh.creation.stages).length + ' stages approved' : '';
+    const rows = Object.entries(sh.data || {}).filter(([, v]) => v !== '' && v !== 0 && v !== null && v !== undefined)
+      .map(([k, v]) => '<div><strong>' + esc(k) + ':</strong> ' + esc(String(v)).slice(0, 300) + '</div>').join('');
+    box.innerHTML = '<div style="font-weight:700;font-size:15px;">' + esc(sh.name) + '</div>' +
+      (sh.data?.concept ? '<div class="muted">' + esc(sh.data.concept) + '</div>' : '') +
+      (stageTxt ? '<div style="margin:6px 0;"><span class="stage-chip">' + esc(stageTxt) + '</span></div>' : '') +
+      (rows || '<p class="muted">No dials filled yet.</p>') +
+      '<p class="muted">Edit the full sheet in the <a href="/sheets/?game=' + encodeURIComponent(game) + (campaignId ? '&campaign=' + encodeURIComponent(campaignId) : '') + '">character sheet bridge</a>.</p>';
+  }
+  function renderClocks(){
+    const box = $('clocks');
+    box.replaceChildren();
+    const list = loadClocks();
+    if (!list.length) { box.appendChild(Object.assign(document.createElement('p'), { className: 'muted', textContent: 'No clocks yet — add them in the GM Desk Run panel.' })); return; }
+    list.forEach((c, i) => {
+      const row = document.createElement('div');
+      row.className = 'clockrow';
+      const name = document.createElement('div');
+      name.style.fontWeight = '700'; name.style.fontSize = '13px';
+      name.textContent = (c.name || 'Clock') + ' — ' + (c.filled || 0) + '/' + (c.segments || 4);
+      row.appendChild(name);
+      const pips = document.createElement('div');
+      pips.className = 'row'; pips.style.marginTop = '6px';
+      const total = Math.max(1, Math.min(20, Number(c.segments) || 4));
+      const filled = Math.max(0, Math.min(total, Number(c.filled) || 0));
+      for (let p = 0; p < total; p++) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'pip' + (p < filled ? ' filled' : '');
+        b.addEventListener('click', () => {
+          const l2 = loadClocks();
+          l2[i].filled = (p + 1 === filled ? p : p + 1);
+          saveClocks(l2);
+          renderClocks();
+        });
+        pips.appendChild(b);
+      }
+      row.appendChild(pips);
+      box.appendChild(row);
+    });
+  }
+  function renderLog(){
+    const box = $('log-list');
+    box.replaceChildren();
+    const s = loadSession();
+    const items = Array.isArray(s.log) ? s.log.slice(-12).reverse() : [];
+    if (!items.length) { box.appendChild(Object.assign(document.createElement('p'), { className: 'muted', textContent: 'No log entries yet.' })); return; }
+    for (const it of items) {
+      const d = document.createElement('div');
+      d.className = 'logline';
+      d.textContent = ((it.at || '').slice(0, 16).replace('T', ' ')) + '  ' + (it.text || '');
+      box.appendChild(d);
+    }
+  }
+  function renderLoops(){
+    const box = $('loops');
+    box.replaceChildren();
+    const notes = state?.notes || [];
+    const open = notes.filter(n => (n.status || 'open') !== 'closed' && ['thread','npc','location','rule'].includes(n.kind || 'note'));
+    if (!open.length) { box.appendChild(Object.assign(document.createElement('p'), { className: 'muted', textContent: connected ? 'No open loops tracked.' : 'Connect to the hub to load open loops.' })); return; }
+    for (const n of open.slice(0, 10)) {
+      const d = document.createElement('div');
+      d.className = 'logline';
+      d.textContent = '[' + (n.kind || 'note') + '] ' + (n.title || '(untitled)');
+      box.appendChild(d);
+    }
+  }
+  function loadVtt(){
+    if (connected && runCache) return runCache.vtt || { mapAssetId: null, grid: false, tokens: {} };
+    return readRun('vtt', { mapAssetId: null, grid: false, tokens: {} });
+  }
+  function saveVtt(patch){
+    const cur = { ...loadVtt(), ...patch };
+    if (connected) { runCache = { ...(runCache || { session: {}, clocks: [], npcs: [] }), vtt: cur }; queueRunPost({ kind: 'vtt', vtt: cur }); }
+    writeRun('vtt', cur);
+    return cur;
+  }
+  async function saveAsset(name, dataUrl){
+    if (!connected) return null;
+    const r = await fetch(API + '/api/gm/assets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game, campaignId: campaignId || undefined, name, dataUrl }) });
+    const b = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(b.error || ('asset save failed ' + r.status));
+    assets.push(b.asset);
+    return b.asset;
+  }
+  function generateSiteMapDataUrl(){
+    let seed = (Date.now() % 2147483647) || 1;
+    const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+    const cv = document.createElement('canvas');
+    cv.width = 960; cv.height = 640;
+    const g = cv.getContext('2d');
+    g.fillStyle = '#10130f'; g.fillRect(0, 0, 960, 640);
+    g.strokeStyle = 'rgba(255,255,255,0.05)'; g.lineWidth = 1;
+    for (let x = 0; x <= 960; x += 40) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 640); g.stroke(); }
+    for (let y = 0; y <= 640; y += 40) { g.beginPath(); g.moveTo(0, y); g.lineTo(960, y); g.stroke(); }
+    const rooms = [];
+    let attempts = 0;
+    while (rooms.length < 9 && attempts < 80) {
+      attempts++;
+      const w = 90 + rnd() * 150, h = 70 + rnd() * 120;
+      const x = 30 + rnd() * (960 - w - 60), y = 30 + rnd() * (640 - h - 60);
+      const overlaps = rooms.some(r => x < r.x + r.w + 24 && x + w + 24 > r.x && y < r.y + r.h + 24 && y + h + 24 > r.y);
+      if (!overlaps) rooms.push({ x, y, w, h, cx: x + w / 2, cy: y + h / 2 });
+    }
+    const sorted = rooms.slice().sort((a, b) => a.cx - b.cx);
+    g.strokeStyle = '#232823'; g.lineWidth = 30; g.lineCap = 'square';
+    for (let i = 1; i < sorted.length; i++) {
+      const a = sorted[i - 1], b = sorted[i];
+      g.beginPath(); g.moveTo(a.cx, a.cy); g.lineTo(b.cx, a.cy); g.lineTo(b.cx, b.cy); g.stroke();
+    }
+    for (const r of rooms) {
+      g.fillStyle = '#263026'; g.fillRect(r.x, r.y, r.w, r.h);
+      g.strokeStyle = '#7fb36a'; g.lineWidth = 3; g.strokeRect(r.x, r.y, r.w, r.h);
+    }
+    return cv.toDataURL('image/png');
+  }
+  function renderMap(){
+    const vtt = loadVtt();
+    const img = $('map-img');
+    const asset = assets.find(a => a.id === vtt.mapAssetId) || null;
+    if (asset) { img.src = asset.dataUrl; img.hidden = false; $('map-empty').hidden = true; }
+    else { img.removeAttribute('src'); img.hidden = true; $('map-empty').hidden = false; }
+    $('map-grid-overlay').hidden = !vtt.grid;
+    const gmControls = $('map-gm-controls');
+    if (gmControls) gmControls.style.display = role === 'gm' ? '' : 'none';
+    const loopsCard = $('loops-card');
+    if (loopsCard) loopsCard.style.display = role === 'gm' ? '' : 'none';
+    const sel = $('map-asset-select');
+    if (sel) {
+      const curVal = sel.value;
+      sel.replaceChildren();
+      const none = document.createElement('option'); none.value = ''; none.textContent = '(no map)';
+      sel.appendChild(none);
+      for (const a of assets) {
+        const opt = document.createElement('option'); opt.value = a.id; opt.textContent = a.name;
+        if (a.id === vtt.mapAssetId) opt.selected = true;
+        sel.appendChild(opt);
+      }
+      if (curVal && !assets.some(a => a.id === curVal)) sel.value = '';
+    }
+    const layer = $('map-tokens');
+    layer.replaceChildren();
+    const tokens = vtt.tokens || {};
+    const npcs = loadNpcs();
+    const place = (el, key, idx, rowY) => {
+      const pos = tokens[key];
+      if (pos) { el.style.left = pos.x + '%'; el.style.top = pos.y + '%'; }
+      else { el.style.left = (8 + (idx % 6) * 17) + '%'; el.style.top = rowY + '%'; }
+    };
+    sheets.forEach((sh, i) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'map-token';
+      b.textContent = initials(sh.name);
+      b.title = sh.name;
+      place(b, 'sheet:' + sh.id, i, 22);
+      attachMapTokenDrag(b, 'sheet:' + sh.id, () => { selectedSheetId = sh.id; renderDetail(); });
+      layer.appendChild(b);
+    });
+    npcs.forEach((n, i) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'map-token npc' + (n.active ? ' active' : '');
+      b.textContent = initials(n.name || '?');
+      b.title = (n.name || 'NPC') + (n.init ? ' · ' + n.init : '');
+      place(b, 'npc:' + (n.name || i), i, 68);
+      attachMapTokenDrag(b, 'npc:' + (n.name || i), () => {
+        const list = loadNpcs();
+        list.forEach((x, j) => { x.active = j === i; });
+        saveNpcs(list);
+        saveSession({ turn: loadNpcs()[i]?.name || '' });
+        renderTokens(); renderScene(); renderMap();
+      });
+      layer.appendChild(b);
+    });
+  }
+  function attachMapTokenDrag(el, tokenKey, onClick){
+    let startX = 0, startY = 0, dragged = false;
+    el.addEventListener('pointerdown', (e) => {
+      if (role !== 'gm') return;
+      dragged = false;
+      startX = e.clientX; startY = e.clientY;
+      el.setPointerCapture(e.pointerId);
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (role !== 'gm' || !el.hasPointerCapture?.(e.pointerId)) return;
+      if (Math.abs(e.clientX - startX) + Math.abs(e.clientY - startY) < 5) return;
+      dragged = true;
+      const board = $('map-board').getBoundingClientRect();
+      const x = Math.max(2, Math.min(98, (e.clientX - board.left) / board.width * 100));
+      const y = Math.max(4, Math.min(96, (e.clientY - board.top) / board.height * 100));
+      el.style.left = x + '%'; el.style.top = y + '%';
+    });
+    el.addEventListener('pointerup', (e) => {
+      if (dragged) {
+        const board = $('map-board').getBoundingClientRect();
+        const x = Math.max(0, Math.min(100, (e.clientX - board.left) / board.width * 100));
+        const y = Math.max(0, Math.min(100, (e.clientY - board.top) / board.height * 100));
+        const vtt = loadVtt();
+        vtt.tokens = { ...(vtt.tokens || {}), [tokenKey]: { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 } };
+        saveVtt({ tokens: vtt.tokens });
+      } else if (!el.hasPointerCapture?.(e.pointerId) || role !== 'gm') {
+        onClick();
+      } else {
+        onClick();
+      }
+      dragged = false;
+    });
+  }
+
+  function renderAll(){
+    renderScene();
+    renderTokens();
+    renderDetail();
+    renderClocks();
+    renderLog();
+    renderLoops();
+    renderMap();
+  }
+  $('game-select').value = game;
+  $('game-select').addEventListener('change', async () => {
+    game = $('game-select').value;
+    try { localStorage.setItem('sheet-bridge-game', game); } catch {}
+    campaignId = localStorage.getItem('qwen-hub-campaign:' + game) || '';
+    selectedSheetId = null;
+    await fetchAll();
+  });
+  $('campaign-select').addEventListener('change', async () => {
+    campaignId = $('campaign-select').value;
+    selectedSheetId = null;
+    await fetchAll();
+  });
+  $('scene-input').addEventListener('input', (e) => saveSession({ scene: e.target.value }));
+  $('objective-input').addEventListener('input', (e) => saveSession({ objective: e.target.value }));
+  $('round-inc').addEventListener('click', () => { const s = loadSession(); saveSession({ round: Math.max(0, (Number(s.round) || 0) + 1) }); renderScene(); });
+  $('round-dec').addEventListener('click', () => { const s = loadSession(); saveSession({ round: Math.max(0, (Number(s.round) || 0) - 1) }); renderScene(); });
+  $('next-turn').addEventListener('click', () => {
+    const list = loadNpcs();
+    if (!list.length) return;
+    let idx = list.findIndex(x => x.active);
+    idx = idx < 0 ? 0 : (idx + 1) % list.length;
+    list.forEach((x, j) => { x.active = j === idx; });
+    saveNpcs(list);
+    saveSession({ turn: list[idx].name || '' });
+    renderTokens(); renderScene();
+  });
+  const addLog = () => {
+    const inp = $('log-input');
+    const text = String(inp.value || '').trim();
+    if (!text) return;
+    const s = loadSession();
+    const log = Array.isArray(s.log) ? s.log : [];
+    log.push({ at: new Date().toISOString(), text });
+    saveSession({ log: log.slice(-200) });
+    inp.value = '';
+    inp.focus();
+    renderLog();
+  };
+  $('log-add').addEventListener('click', addLog);
+  $('log-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addLog(); } });
+  $('role-select').value = role;
+  $('role-select').addEventListener('change', (e) => {
+    role = e.target.value;
+    try { localStorage.setItem('vtt-role', role); } catch {}
+    renderAll();
+  });
+  $('map-upload').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const status = (t) => { const el = $('map-status'); if (el) el.textContent = t; };
+    try {
+      const dataUrl = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); });
+      if (!connected) { status('Connect to the hub to store map assets (GM PC stays the source of truth).'); return; }
+      const asset = await saveAsset(file.name || 'Uploaded map', dataUrl);
+      saveVtt({ mapAssetId: asset.id });
+      status('Map set: ' + asset.name);
+      renderMap();
+    } catch (err) { status('Upload failed: ' + err.message); }
+    e.target.value = '';
+  });
+  $('map-generate').addEventListener('click', async () => {
+    const status = (t) => { const el = $('map-status'); if (el) el.textContent = t; };
+    try {
+      if (!connected) { status('Connect to the hub to store generated maps.'); return; }
+      const asset = await saveAsset('Generated site map ' + new Date().toLocaleTimeString(), generateSiteMapDataUrl());
+      saveVtt({ mapAssetId: asset.id });
+      status('Generated and set: ' + asset.name + ' — drag tokens to place them.');
+      renderMap();
+    } catch (err) { status('Generate failed: ' + err.message); }
+  });
+  $('map-asset-select').addEventListener('change', (e) => { saveVtt({ mapAssetId: e.target.value || null }); renderMap(); });
+  $('map-grid-toggle').addEventListener('click', () => { saveVtt({ grid: !loadVtt().grid }); renderMap(); });
+  $('map-clear').addEventListener('click', () => { saveVtt({ mapAssetId: null }); renderMap(); });
+
+  setInterval(() => {
+    const ae = document.activeElement;
+    if (ae && (ae.id === 'scene-input' || ae.id === 'objective-input' || ae.id === 'log-input')) return;
+    fetchAll();
+  }, 3000);
+  fetchAll();
+})();
+</script>
+</body>
+</html>

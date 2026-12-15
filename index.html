@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StinkyVTT — character sheets &amp; table board</title>
+<style>
+  body { margin:0; font-family:system-ui,Segoe UI,Arial,sans-serif; background:#0b0f0c; color:#e4efe4; }
+  main { max-width:760px; margin:0 auto; padding:48px 20px; text-align:center; }
+  h1 { letter-spacing:.12em; text-transform:uppercase; font-size:26px; }
+  .cards { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:28px; }
+  @media (max-width:640px){ .cards{ grid-template-columns:1fr; } }
+  a.card { border:1px solid #2e4a36; border-top:3px solid #7fb36a; background:#121812; color:#e4efe4; text-decoration:none; padding:22px; border-radius:2px; display:block; }
+  a.card:hover { border-color:#d2c06a; }
+  a.card strong { display:block; font-size:17px; margin-bottom:8px; }
+  a.card span { font-size:13px; color:#93ad98; }
+  p.note { color:#93ad98; font-size:13px; margin-top:26px; line-height:1.5; }
+</style>
+</head>
+<body>
+<main>
+  <h1>StinkyVTT</h1>
+  <p>Character sheets and the table board for Soulbound, Dark Heresy, and Delta Green.</p>
+  <div class="cards">
+    <a class="card" href="sheets/"><strong>Character sheets</strong><span>DM-gated creation stages, live sync when the hub is reachable.</span></a>
+    <a class="card" href="vtt/"><strong>VTT board</strong><span>Scene, tokens, maps, clocks, and log for the table.</span></a>
+  </div>
+  <p class="note">Live sync happens when this page can reach the GM's hub on their PC. Without it, sheets and board state are stored in this browser — use Export/Import to move sheets between devices. Game source material never leaves the GM's PC.</p>
+</main>
+</body>
+</html>

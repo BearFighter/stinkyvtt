@@ -1,0 +1,460 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Character Sheet Bridge — Qwen Hub</title>
+<style>
+  :root { --bg:#0b0f0c; --panel:#121812; --border:#2e4a36; --text:#e4efe4; --muted:#93ad98; --accent:#7fb36a; --accent2:#d2c06a; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,Segoe UI,Arial,sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:14px 18px; border-bottom:1px solid var(--border); display:flex; gap:12px; flex-wrap:wrap; align-items:end; justify-content:space-between; }
+  h1 { font-size:18px; letter-spacing:.1em; text-transform:uppercase; margin:0; }
+  main { max-width:1100px; margin:0 auto; padding:16px; display:grid; grid-template-columns:300px 1fr; gap:14px; }
+  @media (max-width:780px){ main{ grid-template-columns:1fr; } }
+  .card { border:1px solid var(--border); border-left:3px solid var(--accent); background:var(--panel); padding:12px 14px; border-radius:2px; }
+  .card h2 { margin:0 0 8px; font-size:14px; letter-spacing:.06em; text-transform:uppercase; }
+  select, input, textarea { font:inherit; font-size:13px; padding:7px 9px; border:1px solid var(--border); background:rgba(0,0,0,.25); color:var(--text); border-radius:2px; width:100%; }
+  select:disabled, input:disabled, textarea:disabled { opacity:.45; }
+  label { display:flex; flex-direction:column; gap:4px; font-size:11px; color:var(--muted); margin-bottom:8px; }
+  label > span { font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:10px; }
+  button { font:inherit; font-size:12px; padding:7px 10px; border:1px solid var(--border); background:rgba(0,0,0,.2); color:var(--text); border-radius:2px; cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#071007; font-weight:700; }
+  button:hover { border-color:var(--accent2); }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .muted { color:var(--muted); font-size:12px; }
+  .sheet-item { display:block; width:100%; text-align:left; margin-bottom:6px; padding:9px 10px; }
+  .sheet-item strong { display:block; font-size:13px; }
+  .sheet-item span { font-size:11px; color:var(--muted); }
+  .status { font-size:12px; padding:6px 0; }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:#c0392b; margin-right:6px; }
+  .dot.on { background:var(--accent); }
+  a { color:var(--accent2); }
+  .stage-chip { display:inline-flex; gap:6px; align-items:center; border:1px solid var(--border); padding:5px 8px; margin:0 6px 6px 0; font-size:12px; border-radius:2px; background:rgba(0,0,0,.2); }
+  .stage-chip .st { font-weight:700; text-transform:uppercase; font-size:10px; letter-spacing:.06em; }
+  .stage-chip.approved { border-color:var(--accent); }
+  .stage-chip.open { border-color:var(--accent2); }
+  .stage-chip.submitted { border-color:#d8a93c; }
+  .stage-chip.locked { opacity:.55; }
+  .role-note { border:1px solid var(--border); padding:8px 10px; font-size:12px; color:var(--muted); background:rgba(0,0,0,.18); margin-bottom:10px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Character Sheet Bridge</h1>
+    <p class="muted" style="margin:4px 0 0;">Live sheets for Soulbound · Dark Heresy · Delta Green. Connected to the hub = live sync; offline = stored in this browser (export to move them).</p>
+  </div>
+  <div class="status" id="status"><span class="dot" id="dot"></span><span id="status-text">connecting…</span></div>
+</header>
+<main>
+  <section class="card">
+    <h2>Game &amp; campaign</h2>
+    <label><span>System</span>
+      <select id="game-select">
+        <option value="soulbound">Soulbound</option>
+        <option value="dark-heresy">Dark Heresy</option>
+        <option value="delta-green">Delta Green</option>
+        <option value="shadowrun-6e">Shadowrun 6e (roster only stages)</option>
+      </select>
+    </label>
+    <label><span>Campaign</span><select id="campaign-select"></select></label>
+    <p class="muted" id="campaign-hint"></p>
+    <label><span>View as</span>
+      <select id="role-select">
+        <option value="gm">GM (approves creation stages)</option>
+        <option value="player">Player (gated stages)</option>
+      </select>
+    </label>
+    <div class="role-note" id="role-note"></div>
+    <h2 style="margin-top:14px;">Sheets</h2>
+    <div id="sheet-list"></div>
+    <button id="new-sheet" class="primary" type="button" style="margin-top:6px;">New sheet</button>
+    <div class="row" style="margin-top:12px;">
+      <button id="export-btn" type="button">Export JSON</button>
+      <label style="margin:0;"><span>Import</span><input id="import-input" type="file" accept="application/json" style="width:auto;"></label>
+    </div>
+    <p class="muted"><a href="/vtt/">Open the VTT board →</a> · <a href="/">Back to hub desk</a></p>
+  </section>
+  <section class="card">
+    <h2 id="editor-title">No sheet selected</h2>
+    <div id="stage-tracker"></div>
+    <p class="muted" id="stage-hint"></p>
+    <form id="sheet-form" autocomplete="off">
+      <label><span>Character name</span><input id="sheet-name" type="text" maxlength="120"></label>
+      <div id="sheet-fields"></div>
+      <div class="row">
+        <button id="sheet-save" class="primary" type="submit">Save sheet</button>
+        <button id="stage-submit" type="button" hidden>Submit stage for GM approval</button>
+        <button id="sheet-delete" type="button" hidden>Delete</button>
+      </div>
+      <p class="muted" id="form-note"></p>
+    </form>
+  </section>
+</main>
+<script>
+(function(){
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const params = new URLSearchParams(location.search);
+  let game = params.get('game') || localStorage.getItem('sheet-bridge-game') || 'soulbound';
+  let campaignId = params.get('campaign') || '';
+  let role = localStorage.getItem('sheet-bridge-role') || 'player';
+  const sameOriginHub = (location.hostname === '127.0.0.1' || location.hostname === 'localhost') && location.port === '3000';
+  const API = sameOriginHub ? '' : 'http://127.0.0.1:3000';
+  let connected = false;
+  let fields = [];
+  let stageDefs = [];
+  let campaigns = [];
+  let sheets = [];
+  let editingId = null;
+  let dirty = false;
+
+  const FALLBACK = {
+    'soulbound': [["concept","Archetype / concept"],["species","Species"],["subfaction","Subfaction"],["player","Player"],["body","Body","number"],["mind","Mind","number"],["soul","Soul","number"],["toughness","Toughness (current)","number"],["woundsUsed","Wound spaces used","number"],["mettle","Mettle (current)","number"],["melee","Melee","number"],["accuracy","Accuracy","number"],["defence","Defence","number"],["initiative","Initiative","number"],["xpBanked","XP banked","number"],["xpSpent","XP spent","number"],["coreSkill","Core Skill"],["binding","Binding / party notes"],["skills","Skills (Training/Focus)","area"],["talents","Talents","area"],["equipment","Equipment & armour","area"],["detail","Adding detail","area"],["goals","Goals & connections","area"],["notes","Notes","area"]],
+    'dark-heresy': [["concept","Career / concept"],["homeWorld","Home World"],["player","Player"],["ws","Weapon Skill","number"],["bs","Ballistic Skill","number"],["s","Strength","number"],["t","Toughness","number"],["ag","Agility","number"],["int","Intelligence","number"],["per","Perception","number"],["wp","Willpower","number"],["fel","Fellowship","number"],["woundsTaken","Damage taken","number"],["woundsTotal","Wounds total","number"],["fatePoints","Fate Points","number"],["corruption","Corruption","number"],["insanity","Insanity","number"],["fatigue","Fatigue","number"],["xpSpent","XP spent","number"],["xpCurrent","XP current","number"],["rank","Rank"],["skills","Skills","area"],["talentsTraits","Talents & Traits","area"],["gear","Gear","area"],["background","Background","area"],["notes","Notes","area"]],
+    'delta-green': [["concept","Profession"],["agency","Agency / affiliation"],["player","Player"],["statistics","Statistics (from book/dossier)","area"],["derived","Derived attributes (from book)","area"],["skills","Skills","area"],["bonds","Bonds","area"],["motivations","Motivations & drives","area"],["homePursuits","Home vignette / pursuits","area"],["status","Current status / injuries"],["gear","Gear & tradecraft","area"],["notes","Notes","area"]],
+    'shadowrun-6e': [["concept","Concept (roster only)"],["player","Player"],["notes","Notes","area"]],
+  };
+  const FALLBACK_STAGES = {
+    'soulbound': [["archetype","1 · Archetype",["concept","species","subfaction"]],["attributes","2 · Attributes",["body","mind","soul"]],["skills-talents","3 · Skills & Talents",["coreSkill","skills","talents","xpBanked","xpSpent"]],["equipment","4 · Equipment",["equipment"]],["adding-detail","5 · Adding Detail",["detail"]],["party","6 · Party",["binding"]],["bringing-to-life","7 · Bringing to Life",["goals","player"]],["finishing-touches","8 · Finishing Touches",["toughness","woundsUsed","mettle","melee","accuracy","defence","initiative"]]],
+    'dark-heresy': [["home-world","1 · Home World",["homeWorld"]],["characteristics","2 · Characteristics",["ws","bs","s","t","ag","int","per","wp","fel"]],["career-path","3 · Career Path",["concept"]],["spend-xp","4 · Spend XP, Buy Equipment",["xpSpent","xpCurrent","woundsTotal","fatePoints","skills","talentsTraits","gear"]],["bring-to-life","5 · Bring to Life",["background","player","notes"]],["play","6 · Play",["woundsTaken","corruption","insanity","fatigue","rank"]]],
+    'delta-green': [["statistics","1 · Statistics",["statistics"]],["derived","2 · Derived Attributes",["derived"]],["profession-skills","3 · Profession & Skills",["concept","agency","skills"]],["bonds","4 · Bonds",["bonds","motivations"]],["final-details","5 · Final Details",["homePursuits","status","gear","notes","player"]]],
+    'shadowrun-6e': [["roster","Roster",["concept","player","notes"]]],
+  };
+  function fallbackFields(){ return (FALLBACK[game]||[]).map(([key,label,kind]) => ({ key, label, kind: kind === 'number' ? 'number' : undefined, area: kind === 'area' })); }
+  function fallbackStages(){ return (FALLBACK_STAGES[game]||[]).map(([key,label,fs]) => ({ key, label, fields: fs })); }
+  function localKey(){ return 'sheet-bridge:' + game + ':' + (campaignId || 'local'); }
+  function loadLocal(){ try { const v = JSON.parse(localStorage.getItem(localKey()) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } }
+  function saveLocal(list){ try { localStorage.setItem(localKey(), JSON.stringify(list)); } catch {} }
+  function setStatus(txt, on){ $('status-text').textContent = txt; $('dot').className = 'dot' + (on ? ' on' : ''); }
+  function escapeHtml(s){ return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  function newCreation(){
+    const stages = {};
+    stageDefs.forEach((s, i) => { stages[s.key] = i === 0 ? 'open' : 'locked'; });
+    return { stages };
+  }
+  function creationComplete(sheet){
+    const st = sheet?.creation?.stages || {};
+    const keys = Object.keys(st);
+    return keys.length > 0 && keys.every(k => st[k] === 'approved');
+  }
+  function fieldStageKey(fieldKey){
+    for (const s of stageDefs) if ((s.fields || []).includes(fieldKey)) return s.key;
+    return null;
+  }
+  function playerCanEdit(sheet, fieldKey){
+    if (role !== 'player') return true;
+    if (!sheet) return true;
+    if (creationComplete(sheet)) return true;
+    const sk = fieldStageKey(fieldKey);
+    if (!sk) return true;
+    return (sheet.creation?.stages || {})[sk] === 'open';
+  }
+  function currentStage(sheet){
+    if (!sheet) return stageDefs[0] || null;
+    return stageDefs.find(s => { const v = (sheet.creation?.stages || {})[s.key]; return v === 'open' || v === 'submitted'; }) || null;
+  }
+
+  async function fetchState(){
+    try {
+      const r = await fetch(API + '/api/gm/state?game=' + encodeURIComponent(game) + (campaignId ? '&campaign=' + encodeURIComponent(campaignId) : ''), { headers: { 'Accept': 'application/json' } });
+      if (!r.ok) throw new Error('state ' + r.status);
+      const st = await r.json();
+      connected = true;
+      fields = st.portal?.sheetFields?.length ? st.portal.sheetFields : fallbackFields();
+      stageDefs = st.portal?.sheetStages?.length ? st.portal.sheetStages : fallbackStages();
+      campaigns = st.campaigns || [];
+      campaignId = st.activeCampaign?.id || campaignId || '';
+      sheets = st.sheets || [];
+      setStatus('Connected to hub — live sync (' + game + (st.activeCampaign ? ' · ' + st.activeCampaign.name : ' · no campaign') + ')', true);
+      $('campaign-hint').textContent = st.activeCampaign ? '' : 'No active campaign on the hub for this system — sheets need a campaign. Create one in the GM Desk (sheets save will be refused until then).';
+      return st;
+    } catch (e) {
+      connected = false;
+      fields = fallbackFields();
+      stageDefs = fallbackStages();
+      sheets = loadLocal();
+      setStatus('Offline — local browser storage mode', false);
+      $('campaign-hint').textContent = 'Hub unreachable at ' + API + ' — sheets save in this browser only. Export JSON to move them.';
+      return null;
+    }
+  }
+  function renderCampaigns(){
+    const sel = $('campaign-select');
+    sel.replaceChildren();
+    if (!campaigns.length) {
+      const opt = document.createElement('option'); opt.value = ''; opt.textContent = connected ? '(no campaigns on hub)' : '(local only)';
+      sel.appendChild(opt); return;
+    }
+    for (const c of campaigns) {
+      const opt = document.createElement('option'); opt.value = c.id; opt.textContent = c.name;
+      if (c.id === campaignId) opt.selected = true;
+      sel.appendChild(opt);
+    }
+  }
+  function renderRoleNote(){
+    $('role-select').value = role;
+    $('role-note').textContent = role === 'gm'
+      ? 'GM view: every field is editable and you approve each creation stage. Players cannot rush ahead — later stages stay locked until you approve them.'
+      : 'Player view: only the currently open creation stage can be edited. Submit it when done — the GM approves before the next step unlocks. (Local trust model: this toggle is honour-based, same machine.)';
+  }
+  function renderList(){
+    const wrap = $('sheet-list');
+    wrap.replaceChildren();
+    if (!sheets.length) { wrap.appendChild(Object.assign(document.createElement('p'), { className: 'muted', textContent: 'No sheets yet.' })); return; }
+    for (const s of sheets) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'sheet-item';
+      const cur = currentStage(s);
+      const stageTxt = creationComplete(s) ? 'Creation complete' : (cur ? cur.label + ' (' + (s.creation.stages[cur.key] || 'locked') + ')' : 'Creation');
+      b.innerHTML = '<strong>' + escapeHtml(s.name) + '</strong><span>' + escapeHtml(s.data?.concept || '') + ' · ' + escapeHtml(stageTxt) + '</span>';
+      b.addEventListener('click', () => openSheet(s));
+      wrap.appendChild(b);
+    }
+  }
+  function renderStageTracker(sheet){
+    const box = $('stage-tracker');
+    box.replaceChildren();
+    const hint = $('stage-hint');
+    if (!sheet) { hint.textContent = stageDefs.length ? 'Creation stages for this system: ' + stageDefs.map(s => s.label).join(' → ') : ''; return; }
+    const stMap = sheet.creation?.stages || newCreation().stages;
+    for (const s of stageDefs) {
+      const chip = document.createElement('span');
+      chip.className = 'stage-chip ' + (stMap[s.key] || 'locked');
+      chip.innerHTML = '<span>' + escapeHtml(s.label) + '</span><span class="st">' + escapeHtml(stMap[s.key] || 'locked') + '</span>';
+      box.appendChild(chip);
+    }
+    if (creationComplete(sheet)) { hint.textContent = 'Creation complete — all fields editable.'; return; }
+    const cur = currentStage(sheet);
+    hint.textContent = cur ? ((cur.hint || '') + (role === 'player' ? ' Fill this stage, save, then submit it for GM approval.' : ' Approve when satisfied to unlock the next stage.')) : '';
+    const submitBtn = $('stage-submit');
+    if (submitBtn) {
+      const canSubmit = role === 'player' && cur && stMap[cur.key] === 'open';
+      submitBtn.hidden = !canSubmit;
+      submitBtn.dataset.stageKey = cur ? cur.key : '';
+    }
+  }
+  function openSheet(sheet){
+    editingId = sheet?.id || null;
+    dirty = false;
+    $('editor-title').textContent = sheet ? sheet.name : 'New sheet';
+    $('sheet-name').value = sheet?.name || '';
+    const nameDisabled = role === 'player' && !!sheet && !creationComplete(sheet) && (sheet.creation?.stages || {})[Object.keys(sheet.creation?.stages || {})[0]] !== 'open';
+    $('sheet-name').disabled = role === 'player' && !!sheet && !creationComplete(sheet);
+    $('sheet-delete').hidden = !sheet || role !== 'gm';
+    renderStageTracker(sheet);
+    const box = $('sheet-fields');
+    box.replaceChildren();
+    for (const f of fields) {
+      const sk = fieldStageKey(f.key);
+      const stageStatus = sheet ? (sheet.creation?.stages || {})[sk] : 'open';
+      const label = document.createElement('label');
+      const span = document.createElement('span');
+      span.textContent = f.label + (role === 'player' && sheet && sk ? ' — ' + ((stageDefs.find(s => s.key === sk)?.label) || '') + ': ' + (stageStatus || 'locked') : '');
+      label.appendChild(span);
+      let input;
+      if (f.area) { input = document.createElement('textarea'); input.rows = 3; input.maxLength = 4000; }
+      else { input = document.createElement('input'); input.type = f.kind === 'number' ? 'number' : 'text'; input.maxLength = 500; }
+      input.dataset.field = f.key;
+      const v = sheet?.data?.[f.key];
+      input.value = v === undefined || v === null ? '' : String(v);
+      input.disabled = !playerCanEdit(sheet, f.key);
+      input.addEventListener('input', () => { dirty = true; });
+      label.appendChild(input);
+      box.appendChild(label);
+    }
+    $('form-note').textContent = '';
+  }
+  async function applyLocalStage(sheet, stageKey, action2){
+    const stages = sheet.creation?.stages || (sheet.creation = newCreation()).stages;
+    const idx = stageDefs.findIndex(s => s.key === stageKey);
+    if (action2 === 'submit') stages[stageKey] = 'submitted';
+    else if (action2 === 'approve') {
+      if (role !== 'gm') throw new Error('Only the GM can approve a creation stage.');
+      stages[stageKey] = 'approved';
+      const next = stageDefs[idx + 1];
+      if (next && stages[next.key] === 'locked') stages[next.key] = 'open';
+    } else if (action2 === 'reopen') {
+      if (role !== 'gm') throw new Error('Only the GM can reopen a creation stage.');
+      stages[stageKey] = 'open';
+      for (let i = idx + 1; i < stageDefs.length; i++) stages[stageDefs[i].key] = 'locked';
+    }
+    sheet.updatedAt = new Date().toISOString();
+    const list = loadLocal();
+    const i2 = list.findIndex(s => s.id === sheet.id);
+    if (i2 >= 0) list[i2] = sheet;
+    saveLocal(list);
+    return sheet;
+  }
+  async function stageAction(stageKey, action2){
+    const sheet = sheets.find(s => s.id === editingId);
+    if (!sheet) return;
+    if (connected) {
+      const r = await fetch(API + '/api/gm/sheets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'stage', stageAction: action2, role, game, campaignId: campaignId || undefined, id: editingId, stageKey }) });
+      const body = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(body.error || ('stage action failed ' + r.status));
+      await refresh(true);
+      const fresh = sheets.find(s => s.id === editingId);
+      if (fresh) openSheet(fresh);
+      return;
+    }
+    await applyLocalStage(sheet, stageKey, action2);
+    await refresh(true);
+    const fresh2 = sheets.find(s => s.id === editingId);
+    if (fresh2) openSheet(fresh2);
+  }
+  $('stage-submit').addEventListener('click', async () => {
+    const k = $('stage-submit').dataset.stageKey;
+    if (!k) return;
+    try { await stageAction(k, 'submit'); $('form-note').textContent = 'Submitted for GM approval.'; }
+    catch (err) { $('form-note').textContent = err.message; }
+  });
+  $('stage-tracker').addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-stage-act]');
+    if (!btn || role !== 'gm') return;
+    try { await stageAction(btn.dataset.stageKey, btn.dataset.stageAct); }
+    catch (err) { $('form-note').textContent = err.message; }
+  });
+  // GM approve/reopen buttons inside tracker (rendered dynamically)
+  const origRenderTracker = renderStageTracker;
+  renderStageTracker = function(sheet){
+    origRenderTracker(sheet);
+    if (!sheet || role !== 'gm' || creationComplete(sheet)) return;
+    const box = $('stage-tracker');
+    const stMap = sheet.creation?.stages || {};
+    const cur = currentStage(sheet);
+    if (cur && (stMap[cur.key] === 'open' || stMap[cur.key] === 'submitted')) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'primary'; b.textContent = 'Approve: ' + cur.label;
+      b.dataset.stageAct = 'approve'; b.dataset.stageKey = cur.key;
+      box.appendChild(b);
+    }
+    const approved = stageDefs.filter(s => stMap[s.key] === 'approved');
+    if (approved.length) {
+      const last = approved[approved.length - 1];
+      const rb = document.createElement('button');
+      rb.type = 'button'; rb.textContent = 'Reopen: ' + last.label;
+      rb.dataset.stageAct = 'reopen'; rb.dataset.stageKey = last.key;
+      box.appendChild(rb);
+    }
+  };
+
+  async function saveSheet(name, data){
+    if (connected) {
+      const r = await fetch(API + '/api/gm/sheets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game, campaignId: campaignId || undefined, id: editingId || undefined, name, data, role }) });
+      const body = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(body.error || ('save failed ' + r.status));
+      return body;
+    }
+    const list = loadLocal();
+    const now = new Date().toISOString();
+    let rec;
+    if (editingId) {
+      rec = list.find(s => s.id === editingId);
+      if (rec) {
+        const allowed = role === 'player' ? (() => { if (creationComplete(rec)) return null; const set = new Set(); for (const s of stageDefs) if ((rec.creation?.stages || {})[s.key] === 'open') (s.fields || []).forEach(f => set.add(f)); return set; })() : null;
+        for (const [k, v] of Object.entries(data)) if (!allowed || allowed.has(k)) rec.data[k] = v;
+        rec.name = name; rec.updatedAt = now;
+      }
+    }
+    if (!rec) { rec = { id: 'local-' + Date.now().toString(36) + Math.random().toString(36).slice(2,7), game, campaignId: campaignId || null, name, data, creation: newCreation(), createdAt: now, updatedAt: now }; list.push(rec); }
+    saveLocal(list);
+    return rec;
+  }
+  async function refresh(force){
+    if (dirty && !force) return;
+    const st = await fetchState();
+    renderCampaigns();
+    renderList();
+    renderRoleNote();
+    return st;
+  }
+  $('game-select').value = game;
+  $('role-select').value = role;
+  $('game-select').addEventListener('change', async (e) => {
+    game = e.target.value;
+    try { localStorage.setItem('sheet-bridge-game', game); } catch {}
+    campaignId = (location.hostname === '127.0.0.1' || location.hostname === 'localhost') ? (localStorage.getItem('qwen-hub-campaign:' + game) || '') : '';
+    editingId = null; dirty = false;
+    await refresh(true);
+    openSheet(null);
+  });
+  $('campaign-select').addEventListener('change', async (e) => {
+    campaignId = e.target.value;
+    editingId = null; dirty = false;
+    await refresh(true);
+    openSheet(null);
+  });
+  $('role-select').addEventListener('change', async (e) => {
+    role = e.target.value;
+    try { localStorage.setItem('sheet-bridge-role', role); } catch {}
+    dirty = false;
+    renderRoleNote();
+    const sheet = sheets.find(s => s.id === editingId) || null;
+    openSheet(sheet);
+  });
+  $('new-sheet').addEventListener('click', () => openSheet(null));
+  $('sheet-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = $('sheet-name').value.trim();
+    if (!name) { alert('Give the character a name first.'); return; }
+    const data = {};
+    document.querySelectorAll('[data-field]').forEach(el => {
+      if (el.disabled) return;
+      const f = fields.find(x => x.key === el.dataset.field);
+      data[el.dataset.field] = f?.kind === 'number' ? (el.value === '' ? 0 : Number(el.value) || 0) : el.value;
+    });
+    try {
+      const saved = await saveSheet(name, data);
+      if (saved && saved.id) editingId = saved.id;
+      dirty = false;
+      $('form-note').textContent = 'Saved ' + new Date().toLocaleTimeString() + (role === 'player' ? ' (only open-stage fields were saved; later stages stay locked until the GM approves)' : '');
+      await refresh(true);
+      const fresh = sheets.find(s => s.id === editingId);
+      if (fresh) openSheet(fresh);
+    } catch (err) { $('form-note').textContent = 'Save failed: ' + err.message; }
+  });
+  $('sheet-delete').addEventListener('click', async () => {
+    if (!editingId || !confirm('Delete this sheet?')) return;
+    try {
+      if (connected) {
+        const r = await fetch(API + '/api/gm/sheets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'delete', game, campaignId: campaignId || undefined, id: editingId }) });
+        if (!r.ok) throw new Error('delete failed ' + r.status);
+      } else {
+        saveLocal(loadLocal().filter(s => s.id !== editingId));
+      }
+      editingId = null; dirty = false;
+      await refresh(true);
+      openSheet(null);
+    } catch (err) { $('form-note').textContent = 'Delete failed: ' + err.message; }
+  });
+  $('export-btn').addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify({ game, campaignId: campaignId || null, exportedAt: new Date().toISOString(), sheets }, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'sheets-' + game + '.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  });
+  $('import-input').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      const incoming = Array.isArray(parsed) ? parsed : parsed.sheets;
+      if (!Array.isArray(incoming)) throw new Error('No sheets array in file.');
+      editingId = null; dirty = false;
+      for (const s of incoming) await saveSheet(s.name || 'Imported sheet', s.data || {});
+      $('form-note').textContent = 'Imported ' + incoming.length + ' sheet(s) into ' + (connected ? 'the hub campaign' : 'local storage') + '.';
+      await refresh(true);
+    } catch (err) { $('form-note').textContent = 'Import failed: ' + err.message; }
+    e.target.value = '';
+  });
+  setInterval(() => { if (connected && !dirty) refresh(false).then(() => { const s2 = sheets.find(s => s.id === editingId); if (s2 && !dirty) renderList(); }); }, 5000);
+  refresh(true).then(() => openSheet(null));
+  renderRoleNote();
+})();
+</script>
+</body>
+</html>

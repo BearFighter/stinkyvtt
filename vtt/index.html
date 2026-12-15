@@ -47,6 +47,12 @@
   .map-token-dial button { width:17px; height:17px; padding:0; font-size:11px; line-height:1; border-radius:2px; }
   .map-token .map-token-label { position:absolute; top:100%; left:50%; transform:translateX(-50%); margin-top:2px; font-size:10px; font-weight:700; color:var(--text); background:rgba(0,0,0,.65); padding:1px 5px; border-radius:2px; white-space:nowrap; pointer-events:none; }
   .handout-item { display:flex; gap:8px; align-items:center; width:100%; text-align:left; margin-bottom:6px; padding:8px 10px; }
+  .asset-row { display:flex; gap:6px; align-items:center; flex-wrap:wrap; border:1px solid var(--border); background:rgba(0,0,0,.18); padding:7px 8px; margin-bottom:6px; }
+  .asset-name { flex:1; min-width:140px; font-size:12px; font-weight:700; }
+  .asset-tag { font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; border:1px solid var(--border); padding:2px 6px; color:var(--muted); }
+  .asset-tag.shared { color:var(--accent2); border-color:var(--accent2); }
+  .asset-tag.gmonly { color:var(--accent); border-color:var(--accent); }
+  .asset-row button { font-size:11px; padding:4px 7px; }
   #handout-modal { position:fixed; inset:0; background:rgba(0,0,0,.88); display:flex; align-items:center; justify-content:center; z-index:60; flex-direction:column; gap:10px; }
   #handout-modal[hidden] { display:none !important; }
   #handout-modal img { max-width:92vw; max-height:84vh; border:1px solid var(--border); }
@@ -117,6 +123,8 @@
         <label style="margin:0;"><span>Upload map image</span><input id="map-upload" type="file" accept="image/png,image/jpeg,image/webp" style="width:auto;"></label>
         <button id="map-generate" type="button" title="Quick procedural floorplan (rooms + corridors) to drop tokens on">Generate rough site map</button>
         <label style="margin:0;"><span>Set map</span><select id="map-asset-select" style="width:auto;"></select></label>
+        <label style="margin:0;"><span>Home screen</span><select id="home-asset-select" style="width:auto;"></select></label>
+        <button id="home-toggle" type="button">Show home screen</button>
         <button id="map-grid-toggle" type="button">Toggle grid</button>
         <button id="map-clear" type="button">Clear map</button>
         <button id="map-delete" type="button">Delete map asset</button>
@@ -162,6 +170,11 @@
       <div id="handout-list"><p class="muted">No handouts yet. The GM uploads document/evidence images here; players click to read them full-screen.</p></div>
       <div class="row" id="handout-gm-controls" style="margin-top:8px;">
         <label style="margin:0;"><span>Upload handout image</span><input id="handout-upload" type="file" accept="image/png,image/jpeg,image/webp" style="width:auto;"></label>
+      </div>
+      <div id="asset-library" style="margin-top:12px;">
+        <h3 style="font-family:var(--font-head); font-size:12px; letter-spacing:.1em; text-transform:uppercase; color:var(--accent2); margin:0 0 4px;">Asset library (GM)</h3>
+        <p class="muted" style="margin:0 0 8px;">Every map/handout image stored for this campaign. Share an asset with players, set it as the board map, or set it as the home screen (shown while “Show home screen” is on). New handout uploads start GM-only.</p>
+        <div id="asset-list"></div>
       </div>
     </section>
   </div>
@@ -245,8 +258,9 @@
       // delete, or when the map id points at something not loaded yet. Polling
       // them every 3s made the board janky for no new information.
       const wantedMap = state.run?.vtt?.mapAssetId || '';
-      if (forceAssets || !assetsLoaded || (wantedMap && !assets.some(a => a.id === wantedMap))) {
-        try { const ar = await fetch(API + '/api/gm/assets?game=' + encodeURIComponent(game) + (campaignId ? '&campaign=' + encodeURIComponent(campaignId) : '')); if (ar.ok) { assets = (await ar.json()).assets || []; assetsLoaded = true; } } catch {}
+      const wantedHome = state.run?.vtt?.homeVisible ? (state.run?.vtt?.homeAssetId || '') : '';
+      if (forceAssets || !assetsLoaded || (wantedMap && !assets.some(a => a.id === wantedMap)) || (wantedHome && !assets.some(a => a.id === wantedHome))) {
+        try { const ar = await fetch(API + '/api/gm/assets?game=' + encodeURIComponent(game) + (campaignId ? '&campaign=' + encodeURIComponent(campaignId) : '') + '&role=' + encodeURIComponent(role)); if (ar.ok) { assets = (await ar.json()).assets || []; assetsLoaded = true; } } catch {}
       }
       setStatus('Connected — live board (' + game + (state.activeCampaign ? ' · ' + state.activeCampaign.name : ' · no campaign') + ')', true);
     } catch (e) {
@@ -263,7 +277,7 @@
       sheets: (state?.sheets || []).map(s => s.id + ':' + s.updatedAt),
       run: state?.run,
       notes: (state?.notes || []).map(n => n.id + ':' + n.updatedAt),
-      assets: assets.map(a => a.id),
+      assets: assets.map(a => a.id + ':' + (a.visibility || 'shared') + ':' + (a.kind || '')), role,
       role,
     });
     if (stamp !== lastRenderStamp) {
@@ -460,8 +474,8 @@
     }
   }
   function loadVtt(){
-    if (connected && runCache) return runCache.vtt || { mapAssetId: null, grid: false, tokens: {} };
-    return readRun('vtt', { mapAssetId: null, grid: false, tokens: {} });
+    if (connected && runCache) return { mapAssetId: null, homeAssetId: null, homeVisible: false, grid: false, tokens: {}, ...(runCache.vtt || {}) };
+    return { mapAssetId: null, homeAssetId: null, homeVisible: false, grid: false, tokens: {}, ...readRun('vtt', {}) };
   }
   function saveVtt(patch){
     const cur = { ...loadVtt(), ...patch };
@@ -469,13 +483,51 @@
     writeRun('vtt', cur);
     return cur;
   }
-  async function saveAsset(name, dataUrl){
+  function assetKind(a){ return a?.kind || (String(a?.name || '').startsWith('Handout:') ? 'handout' : 'map'); }
+  function assetVis(a){ return a?.visibility === 'gm' ? 'gm' : 'shared'; }
+  function isHandoutAsset(a){ return assetKind(a) === 'handout'; }
+  function cleanAssetName(a){ return String(a?.name || '').replace(/^Handout:\s*/, '') || 'Untitled asset'; }
+  async function saveAsset(name, dataUrl, kind, visibility){
     if (!connected) return null;
-    const r = await fetch(API + '/api/gm/assets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game, campaignId: campaignId || undefined, name, dataUrl }) });
+    const r = await fetch(API + '/api/gm/assets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game, campaignId: campaignId || undefined, name, dataUrl, kind, visibility }) });
     const b = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(b.error || ('asset save failed ' + r.status));
     assets.push(b.asset);
     return b.asset;
+  }
+  async function updateAsset(asset, patch){
+    const r = await fetch(API + '/api/gm/assets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'update', game, campaignId: campaignId || undefined, id: asset.id, role, ...patch }) });
+    const b = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(b.error || ('asset update failed ' + r.status));
+    const ix = assets.findIndex(x => x.id === b.asset.id);
+    if (ix >= 0) assets[ix] = b.asset;
+    return b.asset;
+  }
+  async function deleteAssetById(id){
+    const r = await fetch(API + '/api/gm/assets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'delete', game, campaignId: campaignId || undefined, id, role: 'gm' }) });
+    const b = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(b.error || ('delete failed ' + r.status));
+    assets = assets.filter(x => x.id !== id);
+  }
+  async function shareAsset(asset, visibility){
+    const updated = await updateAsset(asset, { visibility });
+    const vtt = loadVtt();
+    if (visibility === 'gm' && (vtt.mapAssetId === asset.id || vtt.homeAssetId === asset.id)) {
+      saveVtt({ mapAssetId: vtt.mapAssetId === asset.id ? null : vtt.mapAssetId, homeAssetId: vtt.homeAssetId === asset.id ? null : vtt.homeAssetId, homeVisible: vtt.homeAssetId === asset.id ? false : vtt.homeVisible });
+    }
+    return updated;
+  }
+  async function setAssetAsMap(asset){
+    if (assetVis(asset) === 'gm') await shareAsset(asset, 'shared');
+    saveVtt({ mapAssetId: asset.id, homeVisible: false });
+    $('map-status').textContent = 'Board map set: ' + cleanAssetName(asset);
+    renderMap();
+  }
+  async function setAssetAsHome(asset){
+    if (assetVis(asset) === 'gm') await shareAsset(asset, 'shared');
+    saveVtt({ homeAssetId: asset.id, homeVisible: true });
+    $('map-status').textContent = 'Home screen set: ' + cleanAssetName(asset) + ' (shared with players)';
+    renderMap();
   }
   // Raw camera/battle-map images turn into multi-MB base64 and hit the hub's
   // body cap. Scale once here (longest edge 1920, JPEG) so ordinary uploads work.
@@ -529,10 +581,13 @@
   function renderMap(){
     const vtt = loadVtt();
     const img = $('map-img');
-    const asset = assets.find(a => a.id === vtt.mapAssetId) || null;
+    const homeAsset = vtt.homeVisible ? (assets.find(a => a.id === vtt.homeAssetId) || null) : null;
+    const asset = homeAsset || assets.find(a => a.id === vtt.mapAssetId) || null;
     if (asset) { img.src = asset.dataUrl; img.hidden = false; $('map-empty').hidden = true; }
-    else { img.removeAttribute('src'); img.hidden = true; $('map-empty').hidden = false; }
-    $('map-grid-overlay').hidden = !vtt.grid;
+    else { img.removeAttribute('src'); img.hidden = true; $('map-empty').hidden = false; $('map-empty').textContent = vtt.homeVisible ? 'Home screen asset is not available to this view. The GM can share it from the asset library.' : 'No map set. The GM can upload a map image or generate a site plan — assets stay on the GM\'s PC (served by the hub).'; }
+    $('map-grid-overlay').hidden = homeAsset ? true : !vtt.grid;
+    const homeToggle = $('home-toggle');
+    if (homeToggle) { homeToggle.textContent = vtt.homeVisible ? 'Hide home screen' : 'Show home screen'; homeToggle.disabled = !vtt.homeAssetId; }
     const gmControls = $('map-gm-controls');
     if (gmControls) gmControls.style.display = role === 'gm' ? '' : 'none';
     const loopsCard = $('loops-card');
@@ -544,15 +599,29 @@
       const none = document.createElement('option'); none.value = ''; none.textContent = '(no map)';
       sel.appendChild(none);
       for (const a of assets) {
-        if (String(a.name || '').startsWith('Handout:')) continue;
-        const opt = document.createElement('option'); opt.value = a.id; opt.textContent = a.name;
+        if (isHandoutAsset(a)) continue;
+        const opt = document.createElement('option'); opt.value = a.id; opt.textContent = cleanAssetName(a) + (assetVis(a) === 'gm' ? ' (GM-only)' : '');
         if (a.id === vtt.mapAssetId) opt.selected = true;
         sel.appendChild(opt);
       }
       if (curVal && !assets.some(a => a.id === curVal)) sel.value = '';
     }
+    const hsel = $('home-asset-select');
+    if (hsel) {
+      const hCur = hsel.value;
+      hsel.replaceChildren();
+      const hNone = document.createElement('option'); hNone.value = ''; hNone.textContent = '(no home screen)';
+      hsel.appendChild(hNone);
+      for (const a of assets) {
+        const opt = document.createElement('option'); opt.value = a.id; opt.textContent = cleanAssetName(a) + (assetVis(a) === 'gm' ? ' (GM-only)' : '');
+        if (a.id === vtt.homeAssetId) opt.selected = true;
+        hsel.appendChild(opt);
+      }
+      if (hCur && !assets.some(a => a.id === hCur)) hsel.value = '';
+    }
     const layer = $('map-tokens');
     layer.replaceChildren();
+    layer.style.display = homeAsset ? 'none' : '';
     const tokens = vtt.tokens || {};
     const npcs = loadNpcs();
     const place = (el, key, idx, rowY) => {
@@ -656,14 +725,14 @@
     box.replaceChildren();
     const controls = $('handout-gm-controls');
     if (controls) controls.style.display = role === 'gm' ? '' : 'none';
-    const list = assets.filter(a => String(a.name || '').startsWith('Handout:'));
-    if (!list.length) { box.appendChild(Object.assign(document.createElement('p'), { className: 'muted', textContent: 'No handouts yet.' + (role === 'gm' ? ' Upload one below.' : '') })); return; }
+    const list = assets.filter(isHandoutAsset);
+    if (!list.length) { box.appendChild(Object.assign(document.createElement('p'), { className: 'muted', textContent: 'No handouts available.' + (role === 'gm' ? ' Upload one below, then share it when the party should see it.' : '') })); return; }
     for (const a of list) {
       const row = document.createElement('div');
       row.className = 'row';
       const open = document.createElement('button');
       open.type = 'button'; open.className = 'handout-item'; open.style.flex = '1';
-      open.textContent = String(a.name).slice('Handout:'.length).trim() || a.name;
+      open.textContent = (assetVis(a) === 'gm' ? '[GM-only] ' : '') + cleanAssetName(a);
       open.addEventListener('click', () => {
         const modal = $('handout-modal');
         const img = $('handout-modal-img');
@@ -671,18 +740,61 @@
       });
       row.appendChild(open);
       if (role === 'gm') {
+        const share = document.createElement('button');
+        share.type = 'button'; share.textContent = assetVis(a) === 'gm' ? 'Share' : 'Withdraw';
+        share.addEventListener('click', async () => {
+          try { await shareAsset(a, assetVis(a) === 'gm' ? 'shared' : 'gm'); await fetchAll({ forceAssets: true }); }
+          catch (err) { const ms = $('map-status'); if (ms) ms.textContent = 'Handout share failed: ' + err.message; }
+        });
+        row.appendChild(share);
         const del = document.createElement('button');
         del.type = 'button'; del.textContent = 'Delete';
         del.addEventListener('click', async () => {
           if (!confirm('Delete this handout?')) return;
           try {
-            const r = await fetch(API + '/api/gm/assets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'delete', game, campaignId: campaignId || undefined, id: a.id, role: 'gm' }) });
-            if (!r.ok) throw new Error('delete failed ' + r.status);
+            await deleteAssetById(a.id);
             await fetchAll({ forceAssets: true });
           } catch (err) { const ms = $('map-status'); if (ms) ms.textContent = 'Handout delete failed: ' + err.message; }
         });
         row.appendChild(del);
       }
+      box.appendChild(row);
+    }
+  }
+  function renderAssets(){
+    const lib = $('asset-library');
+    const box = $('asset-list');
+    if (!lib || !box) return;
+    lib.style.display = role === 'gm' ? '' : 'none';
+    if (role !== 'gm') return;
+    box.replaceChildren();
+    if (!assets.length) { box.appendChild(Object.assign(document.createElement('p'), { className: 'muted', textContent: 'No assets stored for this campaign yet. Uploads and scenario-seeded images will appear here.' })); return; }
+    const vttNow = loadVtt();
+    for (const a of assets) {
+      const row = document.createElement('div');
+      row.className = 'asset-row';
+      const nm = document.createElement('span');
+      nm.className = 'asset-name';
+      nm.textContent = cleanAssetName(a);
+      row.appendChild(nm);
+      const visTag = document.createElement('span');
+      visTag.className = 'asset-tag ' + (assetVis(a) === 'gm' ? 'gmonly' : 'shared');
+      visTag.textContent = assetVis(a) === 'gm' ? 'GM-only' : 'Shared';
+      row.appendChild(visTag);
+      const kindTag = document.createElement('span');
+      kindTag.className = 'asset-tag';
+      kindTag.textContent = assetKind(a);
+      row.appendChild(kindTag);
+      const mkBtn = (label, title, fn) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.textContent = label; if (title) b.title = title;
+        b.addEventListener('click', async () => { try { await fn(); } catch (err) { const ms = $('map-status'); if (ms) ms.textContent = 'Asset action failed: ' + err.message; } });
+        return b;
+      };
+      row.appendChild(mkBtn(assetVis(a) === 'gm' ? 'Share' : 'Withdraw', assetVis(a) === 'gm' ? 'Players can access this asset' : 'Hide this asset from players', async () => { await shareAsset(a, assetVis(a) === 'gm' ? 'shared' : 'gm'); await fetchAll({ forceAssets: true }); }));
+      if (!isHandoutAsset(a)) row.appendChild(mkBtn(vttNow.mapAssetId === a.id ? 'On board' : 'Set map', 'Show this image as the board map', async () => { await setAssetAsMap(a); await fetchAll({ forceAssets: true }); }));
+      row.appendChild(mkBtn(vttNow.homeAssetId === a.id ? 'Home ✓' : 'Home', 'Use this image as the home screen (auto-shares it)', async () => { await setAssetAsHome(a); await fetchAll({ forceAssets: true }); }));
+      row.appendChild(mkBtn('Delete', 'Delete this asset from the hub', async () => { if (!confirm('Delete asset “' + cleanAssetName(a) + '”?')) return; await deleteAssetById(a.id); await fetchAll({ forceAssets: true }); }));
       box.appendChild(row);
     }
   }
@@ -696,6 +808,7 @@
     renderLoops();
     renderMap();
     renderHandouts();
+    renderAssets();
   }
   $('game-select').value = game;
   $('game-select').addEventListener('change', async () => {
@@ -739,10 +852,12 @@
   $('log-add').addEventListener('click', addLog);
   $('log-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addLog(); } });
   $('role-select').value = role;
-  $('role-select').addEventListener('change', (e) => {
+  $('role-select').addEventListener('change', async (e) => {
     role = e.target.value;
     try { localStorage.setItem('vtt-role', role); } catch {}
+    assetsLoaded = false;
     renderAll();
+    await fetchAll({ forceAssets: true });
   });
   $('map-upload').addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
@@ -751,9 +866,10 @@
     try {
       const dataUrl = await imageFileToDataUrl(file);
       if (!connected) { status('Connect to the hub to store map assets (GM PC stays the source of truth).'); return; }
-      const asset = await saveAsset(file.name || 'Uploaded map', dataUrl);
-      saveVtt({ mapAssetId: asset.id });
-      status('Map set: ' + asset.name);
+      const asset = await saveAsset(file.name || 'Uploaded map', dataUrl, 'map', 'shared');
+      saveVtt({ mapAssetId: asset.id, homeVisible: false });
+      status('Map set: ' + asset.name + ' (shared with players)');
+      renderAssets();
       renderMap();
     } catch (err) { status('Upload failed: ' + err.message); }
     e.target.value = '';
@@ -762,13 +878,30 @@
     const status = (t) => { const el = $('map-status'); if (el) el.textContent = t; };
     try {
       if (!connected) { status('Connect to the hub to store generated maps.'); return; }
-      const asset = await saveAsset('Generated site map ' + new Date().toLocaleTimeString(), generateSiteMapDataUrl());
-      saveVtt({ mapAssetId: asset.id });
+      const asset = await saveAsset('Generated site map ' + new Date().toLocaleTimeString(), generateSiteMapDataUrl(), 'map', 'shared');
+      saveVtt({ mapAssetId: asset.id, homeVisible: false });
       status('Generated rough site map: ' + asset.name + ' — drag tokens to place them.');
-      renderMap();
+      renderMap(); renderAssets();
     } catch (err) { status('Generate failed: ' + err.message); }
   });
-  $('map-asset-select').addEventListener('change', (e) => { saveVtt({ mapAssetId: e.target.value || null }); renderMap(); });
+  $('map-asset-select').addEventListener('change', async (e) => {
+    const id = e.target.value || null;
+    if (!id) { saveVtt({ mapAssetId: null }); renderMap(); return; }
+    const asset = assets.find(a => a.id === id);
+    const status = (t) => { const el = $('map-status'); if (el) el.textContent = t; };
+    try { if (asset) await setAssetAsMap(asset); else { saveVtt({ mapAssetId: id, homeVisible: false }); renderMap(); } }
+    catch (err) { status('Set map failed: ' + err.message); }
+  });
+  $('home-asset-select').addEventListener('change', async (e) => {
+    const id = e.target.value || null;
+    const status = (t) => { const el = $('map-status'); if (el) el.textContent = t; };
+    try {
+      if (!id) { saveVtt({ homeAssetId: null, homeVisible: false }); renderMap(); return; }
+      const asset = assets.find(a => a.id === id);
+      if (asset) await setAssetAsHome(asset); else { saveVtt({ homeAssetId: id, homeVisible: true }); renderMap(); }
+    } catch (err) { status('Set home screen failed: ' + err.message); }
+  });
+  $('home-toggle').addEventListener('click', () => { saveVtt({ homeVisible: !loadVtt().homeVisible }); renderMap(); });
   $('map-grid-toggle').addEventListener('click', () => { saveVtt({ grid: !loadVtt().grid }); renderMap(); });
   $('map-clear').addEventListener('click', () => { saveVtt({ mapAssetId: null }); renderMap(); });
   $('map-delete').addEventListener('click', async () => {
@@ -814,8 +947,8 @@
     try {
       if (!connected) { status('Connect to the hub to store handouts (GM PC stays the source of truth).'); return; }
       const dataUrl = await imageFileToDataUrl(file);
-      const asset = await saveAsset('Handout: ' + (file.name || 'handout'), dataUrl);
-      status('Handout uploaded: ' + asset.name);
+      const asset = await saveAsset('Handout: ' + (file.name || 'handout'), dataUrl, 'handout', 'gm');
+      status('Handout uploaded GM-only (share it from the handout list or asset library when the party should see it): ' + cleanAssetName(asset));
       await fetchAll({ forceAssets: true });
     } catch (err) { status('Handout upload failed: ' + err.message); }
     e.target.value = '';

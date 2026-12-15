@@ -5,16 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StinkyVTT — character sheets &amp; table board</title>
 <style>
-  body { margin:0; font-family:system-ui,Segoe UI,Arial,sans-serif; background:#0b0f0c; color:#e4efe4; }
+  /* Soulbound palette (matches hub/public/style.css GM theme). */
+  :root { --bg:#04100f; --bg-grad:linear-gradient(160deg,#04100f 0%,#0a2e2b 55%,#06231f 100%); --panel:#0c2624; --border:#1e4d47; --text:#eaf6ef; --muted:#93b8ab; --accent:#e0aa3e; --accent2:#2fe6c8; --font-head:"Cinzel",Georgia,"Times New Roman",serif; color-scheme:dark; }
+  body { margin:0; font-family:system-ui,Segoe UI,Arial,sans-serif; background:var(--bg-grad); background-attachment:fixed; color:var(--text); }
   main { max-width:760px; margin:0 auto; padding:48px 20px; text-align:center; }
-  h1 { letter-spacing:.12em; text-transform:uppercase; font-size:26px; }
+  h1 { letter-spacing:.14em; text-transform:uppercase; font-size:28px; font-family:var(--font-head); text-shadow:0 0 22px rgba(47,230,200,.45); }
   .cards { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:28px; }
   @media (max-width:640px){ .cards{ grid-template-columns:1fr; } }
-  a.card { border:1px solid #2e4a36; border-top:3px solid #7fb36a; background:#121812; color:#e4efe4; text-decoration:none; padding:22px; border-radius:2px; display:block; }
-  a.card:hover { border-color:#d2c06a; }
+  a.card { border:1px solid var(--border); border-top:3px solid var(--accent); background:linear-gradient(180deg,#10322e,var(--panel)); color:var(--text); text-decoration:none; padding:22px; border-radius:2px; display:block; box-shadow:0 8px 24px rgba(0,0,0,.35); }
+  a.card:hover { border-color:var(--accent2); box-shadow:0 0 18px rgba(47,230,200,.25); }
+  a.card strong { font-family:var(--font-head); letter-spacing:.06em; }
   a.card strong { display:block; font-size:17px; margin-bottom:8px; }
-  a.card span { font-size:13px; color:#93ad98; }
-  p.note { color:#93ad98; font-size:13px; margin-top:26px; line-height:1.5; }
+  a.card span { font-size:13px; color:var(--muted); }
+  p.note { color:var(--muted); font-size:13px; margin-top:26px; line-height:1.5; }
 </style>
 </head>
 <body>
@@ -22,7 +25,7 @@
   <h1>StinkyVTT</h1>
   <p>Character sheets and the table board for Soulbound, Dark Heresy, and Delta Green.</p>
   <div class="cards">
-    <a class="card" href="sheets/"><strong>Character sheets</strong><span>DM-gated creation stages, live sync when the hub is reachable.</span></a>
+    <a class="card" href="sheets/"><strong>Character sheets</strong><span>Creation stages — or GM free-fill — live sync when the hub is reachable.</span></a>
     <a class="card" href="vtt/"><strong>VTT board</strong><span>Scene, tokens, maps, clocks, and log for the table.</span></a>
   </div>
   <p class="note">Live sync happens when this page can reach the GM's hub on their PC. Without it, sheets and board state are stored in this browser — use Export/Import to move sheets between devices. Game source material never leaves the GM's PC.</p>

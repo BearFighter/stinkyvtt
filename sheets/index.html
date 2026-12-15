@@ -5,22 +5,27 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Character Sheet Bridge — Qwen Hub</title>
 <style>
-  :root { --bg:#0b0f0c; --panel:#121812; --border:#2e4a36; --text:#e4efe4; --muted:#93ad98; --accent:#7fb36a; --accent2:#d2c06a; }
+  /* Soulbound palette (matches the hub GM-view theme in public/style.css):
+     deep aether-teal ground, Sigmar gold primary, teal glow secondary. */
+  :root { --bg:#04100f; --bg-grad:linear-gradient(160deg,#04100f 0%,#0a2e2b 55%,#06231f 100%); --panel:#0c2624; --panel2:#10322e; --border:#1e4d47; --text:#eaf6ef; --muted:#93b8ab; --accent:#e0aa3e; --accent2:#2fe6c8; --glow:rgba(47,230,200,.45); --font-head:"Cinzel",Georgia,"Times New Roman",serif; color-scheme:dark; }
   * { box-sizing:border-box; }
-  body { margin:0; font-family:system-ui,Segoe UI,Arial,sans-serif; background:var(--bg); color:var(--text); }
-  header { padding:14px 18px; border-bottom:1px solid var(--border); display:flex; gap:12px; flex-wrap:wrap; align-items:end; justify-content:space-between; }
-  h1 { font-size:18px; letter-spacing:.1em; text-transform:uppercase; margin:0; }
+  body { margin:0; font-family:system-ui,Segoe UI,Arial,sans-serif; background:var(--bg-grad); background-attachment:fixed; color:var(--text); }
+  header { padding:14px 18px; border-bottom:1px solid var(--border); display:flex; gap:12px; flex-wrap:wrap; align-items:end; justify-content:space-between; background:rgba(4,16,15,.55); }
+  h1 { font-size:19px; letter-spacing:.14em; text-transform:uppercase; margin:0; font-family:var(--font-head); text-shadow:0 0 18px var(--glow); }
+  h2 { font-family:var(--font-head); letter-spacing:.08em; }
   main { max-width:1100px; margin:0 auto; padding:16px; display:grid; grid-template-columns:300px 1fr; gap:14px; }
   @media (max-width:780px){ main{ grid-template-columns:1fr; } }
-  .card { border:1px solid var(--border); border-left:3px solid var(--accent); background:var(--panel); padding:12px 14px; border-radius:2px; }
+  .card { border:1px solid var(--border); border-top:3px solid var(--accent); background:linear-gradient(180deg,var(--panel2),var(--panel)); padding:12px 14px; border-radius:2px; box-shadow:0 8px 24px rgba(0,0,0,.35), 0 0 18px rgba(47,230,200,.05); }
   .card h2 { margin:0 0 8px; font-size:14px; letter-spacing:.06em; text-transform:uppercase; }
-  select, input, textarea { font:inherit; font-size:13px; padding:7px 9px; border:1px solid var(--border); background:rgba(0,0,0,.25); color:var(--text); border-radius:2px; width:100%; }
+  select, input, textarea { font:inherit; font-size:13px; padding:7px 9px; border:1px solid var(--border); background:rgba(0,0,0,.28); color:var(--text); border-radius:2px; width:100%; }
+  select:focus, input:focus, textarea:focus { outline:none; border-color:var(--accent2); box-shadow:0 0 0 1px var(--accent2), 0 0 12px rgba(47,230,200,.18); }
   select:disabled, input:disabled, textarea:disabled { opacity:.45; }
   label { display:flex; flex-direction:column; gap:4px; font-size:11px; color:var(--muted); margin-bottom:8px; }
   label > span { font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:10px; }
   button { font:inherit; font-size:12px; padding:7px 10px; border:1px solid var(--border); background:rgba(0,0,0,.2); color:var(--text); border-radius:2px; cursor:pointer; }
-  button.primary { background:var(--accent); border-color:var(--accent); color:#071007; font-weight:700; }
-  button:hover { border-color:var(--accent2); }
+  button.primary { background:linear-gradient(180deg,#eec26a,var(--accent)); border-color:var(--accent); color:#221603; font-weight:700; }
+  button.primary:hover { border-color:var(--accent2); box-shadow:0 0 12px rgba(47,230,200,.25); }
+  button:hover { border-color:var(--accent2); color:var(--accent2); }
   .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
   .muted { color:var(--muted); font-size:12px; }
   .sheet-item { display:block; width:100%; text-align:left; margin-bottom:6px; padding:9px 10px; }
@@ -33,9 +38,10 @@
   .stage-chip { display:inline-flex; gap:6px; align-items:center; border:1px solid var(--border); padding:5px 8px; margin:0 6px 6px 0; font-size:12px; border-radius:2px; background:rgba(0,0,0,.2); }
   .stage-chip .st { font-weight:700; text-transform:uppercase; font-size:10px; letter-spacing:.06em; }
   .stage-chip.approved { border-color:var(--accent); }
-  .stage-chip.open { border-color:var(--accent2); }
+  .stage-chip.open { border-color:var(--accent2); background:rgba(47,230,200,.08); }
   .stage-chip.submitted { border-color:#d8a93c; }
   .stage-chip.locked { opacity:.55; }
+  .stage-chip.freefill { border-color:var(--accent); color:var(--accent); background:rgba(224,170,62,.12); font-weight:700; }
   .role-note { border:1px solid var(--border); padding:8px 10px; font-size:12px; color:var(--muted); background:rgba(0,0,0,.18); margin-bottom:10px; }
 
   @media print {
@@ -106,9 +112,9 @@
   const params = new URLSearchParams(location.search);
   let game = params.get('game') || localStorage.getItem('sheet-bridge-game') || 'soulbound';
   let campaignId = params.get('campaign') || '';
-  let role = localStorage.getItem('sheet-bridge-role') || 'player';
-  const sameOriginHub = (location.hostname === '127.0.0.1' || location.hostname === 'localhost') && location.port === '3000';
-  const API = sameOriginHub ? '' : 'http://127.0.0.1:3000';
+  let role = params.get('role') || localStorage.getItem('sheet-bridge-role') || 'player';
+  const sameOriginHub = (location.hostname === '127.0.0.1' || location.hostname === 'localhost') && Boolean(location.port);
+  const API = sameOriginHub ? '' : 'http://127.0.0.1:3210';
   let connected = false;
   let fields = [];
   let stageDefs = [];
@@ -150,10 +156,11 @@
     for (const s of stageDefs) if ((s.fields || []).includes(fieldKey)) return s.key;
     return null;
   }
+  function isFreeFill(sheet){ return Boolean(sheet?.creation?.freeFill); }
   function playerCanEdit(sheet, fieldKey){
     if (role !== 'player') return true;
     if (!sheet) return true;
-    if (creationComplete(sheet)) return true;
+    if (creationComplete(sheet) || isFreeFill(sheet)) return true;
     const sk = fieldStageKey(fieldKey);
     if (!sk) return true;
     return (sheet.creation?.stages || {})[sk] === 'open';
@@ -172,7 +179,7 @@
       fields = st.portal?.sheetFields?.length ? st.portal.sheetFields : fallbackFields();
       stageDefs = st.portal?.sheetStages?.length ? st.portal.sheetStages : fallbackStages();
       campaigns = st.campaigns || [];
-      campaignId = st.activeCampaign?.id || campaignId || '';
+      campaignId = campaignId || st.activeCampaign?.id || '';
       sheets = st.sheets || [];
       setStatus('Connected to hub — live sync (' + game + (st.activeCampaign ? ' · ' + st.activeCampaign.name : ' · no campaign') + ')', true);
       $('campaign-hint').textContent = st.activeCampaign ? '' : 'No active campaign on the hub for this system — sheets need a campaign. Create one in the GM Desk (sheets save will be refused until then).';
@@ -203,8 +210,8 @@
   function renderRoleNote(){
     $('role-select').value = role;
     $('role-note').textContent = role === 'gm'
-      ? 'GM view: every field is editable and you approve each creation stage. Players cannot rush ahead — later stages stay locked until you approve them.'
-      : 'Player view: only the currently open creation stage can be edited. Submit it when done — the GM approves before the next step unlocks. (Local trust model: this toggle is honour-based, same machine.)';
+      ? 'GM view: every field is editable and you approve each creation stage — or turn on Free-fill creation for a sheet (button in the stage tracker) so players can fill every field while you read the steps aloud, approvals optional.'
+      : 'Player view: only the currently open creation stage can be edited, unless the GM has turned on Free-fill creation for this sheet — then every field is editable. Submit the open stage when done; the GM approves before the next step unlocks. (Local trust model: this toggle is honour-based, same machine.)';
   }
   function renderList(){
     const wrap = $('sheet-list');
@@ -214,7 +221,7 @@
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'sheet-item';
       const cur = currentStage(s);
-      const stageTxt = creationComplete(s) ? 'Creation complete' : (cur ? cur.label + ' (' + (s.creation.stages[cur.key] || 'locked') + ')' : 'Creation');
+      const stageTxt = isFreeFill(s) ? 'Free-fill creation' : (creationComplete(s) ? 'Creation complete' : (cur ? cur.label + ' (' + (s.creation.stages[cur.key] || 'locked') + ')' : 'Creation'));
       b.innerHTML = '<strong>' + escapeHtml(s.name) + '</strong><span>' + escapeHtml(s.data?.concept || '') + ' · ' + escapeHtml(stageTxt) + '</span>';
       b.addEventListener('click', () => openSheet(s));
       wrap.appendChild(b);
@@ -232,6 +239,16 @@
       chip.innerHTML = '<span>' + escapeHtml(s.label) + '</span><span class="st">' + escapeHtml(stMap[s.key] || 'locked') + '</span>';
       box.appendChild(chip);
     }
+    if (isFreeFill(sheet)) {
+      const chip = document.createElement('span');
+      chip.className = 'stage-chip freefill';
+      chip.textContent = 'FREE-FILL ON';
+      box.appendChild(chip);
+      hint.textContent = 'Free-fill creation is on — every field is editable. The stages above are a checklist only; approvals are optional.';
+      const submitBtn = $('stage-submit');
+      if (submitBtn) submitBtn.hidden = true;
+      return;
+    }
     if (creationComplete(sheet)) { hint.textContent = 'Creation complete — all fields editable.'; return; }
     const cur = currentStage(sheet);
     hint.textContent = cur ? ((cur.hint || '') + (role === 'player' ? ' Fill this stage, save, then submit it for GM approval.' : ' Approve when satisfied to unlock the next stage.')) : '';
@@ -242,9 +259,11 @@
       submitBtn.dataset.stageKey = cur ? cur.key : '';
     }
   }
+  let openSheetStamp = '';
   function openSheet(sheet){
     editingId = sheet?.id || null;
     dirty = false;
+    openSheetStamp = JSON.stringify(sheet || null);
     $('editor-title').textContent = sheet ? sheet.name : 'New sheet';
     $('sheet-name').value = sheet?.name || '';
     $('sheet-name').disabled = false; // name is always editable (not a staged field)
@@ -257,7 +276,7 @@
       const stageStatus = sheet ? (sheet.creation?.stages || {})[sk] : 'open';
       const label = document.createElement('label');
       const span = document.createElement('span');
-      span.textContent = f.label + (role === 'player' && sheet && sk ? ' — ' + ((stageDefs.find(s => s.key === sk)?.label) || '') + ': ' + (stageStatus || 'locked') : '');
+      span.textContent = f.label + (role === 'player' && sheet && sk ? ' — ' + ((stageDefs.find(s => s.key === sk)?.label) || '') + ': ' + (isFreeFill(sheet) ? 'free-fill' : (stageStatus || 'locked')) : '');
       label.appendChild(span);
       let input;
       if (f.area) { input = document.createElement('textarea'); input.rows = 3; input.maxLength = 4000; }
@@ -272,10 +291,15 @@
     }
     $('form-note').textContent = '';
   }
-  async function applyLocalStage(sheet, stageKey, action2){
-    const stages = sheet.creation?.stages || (sheet.creation = newCreation()).stages;
+  async function applyLocalStage(sheet, stageKey, action2, freeFillValue){
+    if (!sheet.creation) sheet.creation = newCreation();
+    const stages = sheet.creation.stages;
     const idx = stageDefs.findIndex(s => s.key === stageKey);
-    if (action2 === 'submit') stages[stageKey] = 'submitted';
+    if (action2 === 'freefill') {
+      if (role !== 'gm') throw new Error('Only the GM can toggle free-fill creation.');
+      sheet.creation.freeFill = freeFillValue === true || freeFillValue === 'true';
+    }
+    else if (action2 === 'submit') stages[stageKey] = 'submitted';
     else if (action2 === 'approve') {
       if (role !== 'gm') throw new Error('Only the GM can approve a creation stage.');
       stages[stageKey] = 'approved';
@@ -293,11 +317,11 @@
     saveLocal(list);
     return sheet;
   }
-  async function stageAction(stageKey, action2){
+  async function stageAction(stageKey, action2, freeFillValue){
     const sheet = sheets.find(s => s.id === editingId);
     if (!sheet) return;
     if (connected) {
-      const r = await fetch(API + '/api/gm/sheets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'stage', stageAction: action2, role, game, campaignId: campaignId || undefined, id: editingId, stageKey }) });
+      const r = await fetch(API + '/api/gm/sheets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'stage', stageAction: action2, role, game, campaignId: campaignId || undefined, id: editingId, stageKey, freeFill: freeFillValue === true }) });
       const body = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(body.error || ('stage action failed ' + r.status));
       await refresh(true);
@@ -305,7 +329,7 @@
       if (fresh) openSheet(fresh);
       return;
     }
-    await applyLocalStage(sheet, stageKey, action2);
+    await applyLocalStage(sheet, stageKey, action2, freeFillValue);
     await refresh(true);
     const fresh2 = sheets.find(s => s.id === editingId);
     if (fresh2) openSheet(fresh2);
@@ -319,15 +343,23 @@
   $('stage-tracker').addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-stage-act]');
     if (!btn || role !== 'gm') return;
-    try { await stageAction(btn.dataset.stageKey, btn.dataset.stageAct); }
+    try { await stageAction(btn.dataset.stageKey, btn.dataset.stageAct, btn.dataset.freeFill === 'true'); }
     catch (err) { $('form-note').textContent = err.message; }
   });
   // GM approve/reopen buttons inside tracker (rendered dynamically)
   const origRenderTracker = renderStageTracker;
   renderStageTracker = function(sheet){
     origRenderTracker(sheet);
-    if (!sheet || role !== 'gm' || creationComplete(sheet)) return;
+    if (!sheet || role !== 'gm') return;
     const box = $('stage-tracker');
+    const cur0 = currentStage(sheet) || stageDefs[0];
+    const ff = document.createElement('button');
+    ff.type = 'button'; ff.className = isFreeFill(sheet) ? '' : 'primary';
+    ff.textContent = isFreeFill(sheet) ? 'Free-fill creation: ON (turn off)' : 'Free-fill creation: OFF (turn on)';
+    ff.title = 'When on, players can edit every field; creation stages become a checklist only.';
+    ff.dataset.stageAct = 'freefill'; ff.dataset.stageKey = cur0 ? cur0.key : ''; ff.dataset.freeFill = isFreeFill(sheet) ? 'false' : 'true';
+    box.appendChild(ff);
+    if (creationComplete(sheet) || isFreeFill(sheet)) return;
     const stMap = sheet.creation?.stages || {};
     const cur = currentStage(sheet);
     if (cur && (stMap[cur.key] === 'open' || stMap[cur.key] === 'submitted')) {
@@ -359,7 +391,7 @@
     if (editingId) {
       rec = list.find(s => s.id === editingId);
       if (rec) {
-        const allowed = role === 'player' ? (() => { if (creationComplete(rec)) return null; const set = new Set(); for (const s of stageDefs) if ((rec.creation?.stages || {})[s.key] === 'open') (s.fields || []).forEach(f => set.add(f)); return set; })() : null;
+        const allowed = role === 'player' ? (() => { if (creationComplete(rec) || isFreeFill(rec)) return null; const set = new Set(); for (const s of stageDefs) if ((rec.creation?.stages || {})[s.key] === 'open') (s.fields || []).forEach(f => set.add(f)); return set; })() : null;
         for (const [k, v] of Object.entries(data)) if (!allowed || allowed.has(k)) rec.data[k] = v;
         rec.name = name; rec.updatedAt = now;
       }
@@ -370,9 +402,11 @@
   }
   async function refresh(force){
     if (dirty && !force) return;
+    const prevSheets = JSON.stringify(sheets);
+    const prevCampaigns = JSON.stringify(campaigns);
     const st = await fetchState();
-    renderCampaigns();
-    renderList();
+    if (force || JSON.stringify(campaigns) !== prevCampaigns) renderCampaigns();
+    if (force || JSON.stringify(sheets) !== prevSheets) renderList();
     renderRoleNote();
     return st;
   }
@@ -415,7 +449,7 @@
       const saved = await saveSheet(name, data);
       if (saved && saved.id) editingId = saved.id;
       dirty = false;
-      $('form-note').textContent = 'Saved ' + new Date().toLocaleTimeString() + (role === 'player' ? ' (only open-stage fields were saved; later stages stay locked until the GM approves)' : '');
+      $('form-note').textContent = 'Saved ' + new Date().toLocaleTimeString() + (role === 'player' ? (saved?.creation?.freeFill ? ' (free-fill creation: all fields were editable)' : ' (only open-stage fields were saved; later stages stay locked until the GM approves)') : '');
       await refresh(true);
       const fresh = sheets.find(s => s.id === editingId);
       if (fresh) openSheet(fresh);
@@ -465,7 +499,22 @@
     } catch (err) { $('form-note').textContent = 'Import failed: ' + err.message; }
     e.target.value = '';
   });
-  setInterval(() => { if (connected && !dirty) refresh(false).then(() => { const s2 = sheets.find(s => s.id === editingId); if (s2 && !dirty) { renderList(); openSheet(s2); } }); }, 5000);
+  // Poll stays quiet unless the hub actually changed something: re-opening the
+  // editor every 5s stole focus from a field the moment the player paused.
+  setInterval(() => {
+    if (!connected || dirty) return;
+    refresh(false).then(() => {
+      const s2 = sheets.find(s => s.id === editingId);
+      if (!s2 || dirty) return;
+      if (JSON.stringify(s2) === openSheetStamp) return;
+      const focusedKey = document.activeElement?.dataset?.field || null;
+      openSheet(s2);
+      if (focusedKey) {
+        const el = document.querySelector('[data-field="' + CSS.escape(focusedKey) + '"]');
+        if (el) el.focus();
+      }
+    });
+  }, 5000);
   refresh(true).then(() => openSheet(null));
   renderRoleNote();
 })();

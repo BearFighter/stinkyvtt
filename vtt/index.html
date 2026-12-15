@@ -5,21 +5,24 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VTT Board — Qwen Hub</title>
 <style>
-  :root { --bg:#0b0f0c; --panel:#121812; --border:#2e4a36; --text:#e4efe4; --muted:#93ad98; --accent:#7fb36a; --accent2:#d2c06a; }
+  /* Soulbound palette (matches hub/public/style.css GM theme). */
+  :root { --bg:#04100f; --bg-grad:linear-gradient(160deg,#04100f 0%,#0a2e2b 55%,#06231f 100%); --panel:#0c2624; --panel2:#10322e; --border:#1e4d47; --text:#eaf6ef; --muted:#93b8ab; --accent:#e0aa3e; --accent2:#2fe6c8; --glow:rgba(47,230,200,.45); --font-head:"Cinzel",Georgia,"Times New Roman",serif; color-scheme:dark; }
   * { box-sizing:border-box; }
-  body { margin:0; font-family:system-ui,Segoe UI,Arial,sans-serif; background:var(--bg); color:var(--text); }
-  header { padding:12px 18px; border-bottom:1px solid var(--border); display:flex; gap:12px; flex-wrap:wrap; align-items:end; justify-content:space-between; }
-  h1 { font-size:18px; letter-spacing:.1em; text-transform:uppercase; margin:0; }
-  h2 { font-size:12px; letter-spacing:.1em; text-transform:uppercase; margin:0 0 8px; color:var(--accent2); }
+  body { margin:0; font-family:system-ui,Segoe UI,Arial,sans-serif; background:var(--bg-grad); background-attachment:fixed; color:var(--text); }
+  header { padding:12px 18px; border-bottom:1px solid var(--border); display:flex; gap:12px; flex-wrap:wrap; align-items:end; justify-content:space-between; background:rgba(4,16,15,.55); }
+  h1 { font-size:19px; letter-spacing:.14em; text-transform:uppercase; margin:0; font-family:var(--font-head); text-shadow:0 0 18px var(--glow); }
+  h2 { font-size:12px; letter-spacing:.1em; text-transform:uppercase; margin:0 0 8px; color:var(--accent2); font-family:var(--font-head); }
   main { max-width:1200px; margin:0 auto; padding:14px; display:grid; grid-template-columns:1fr 340px; gap:14px; }
   @media (max-width:900px){ main{ grid-template-columns:1fr; } }
-  .card { border:1px solid var(--border); border-left:3px solid var(--accent); background:var(--panel); padding:12px 14px; border-radius:2px; margin-bottom:12px; }
-  select, input, textarea { font:inherit; font-size:13px; padding:7px 9px; border:1px solid var(--border); background:rgba(0,0,0,.25); color:var(--text); border-radius:2px; }
+  .card { border:1px solid var(--border); border-top:3px solid var(--accent); background:linear-gradient(180deg,var(--panel2),var(--panel)); padding:12px 14px; border-radius:2px; margin-bottom:12px; box-shadow:0 8px 24px rgba(0,0,0,.35), 0 0 18px rgba(47,230,200,.05); }
+  select, input, textarea { font:inherit; font-size:13px; padding:7px 9px; border:1px solid var(--border); background:rgba(0,0,0,.28); color:var(--text); border-radius:2px; }
+  select:focus, input:focus, textarea:focus { outline:none; border-color:var(--accent2); box-shadow:0 0 0 1px var(--accent2), 0 0 12px rgba(47,230,200,.18); }
   label { display:flex; flex-direction:column; gap:4px; font-size:11px; color:var(--muted); margin-bottom:8px; }
   label > span { font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:10px; }
   button { font:inherit; font-size:12px; padding:6px 10px; border:1px solid var(--border); background:rgba(0,0,0,.2); color:var(--text); border-radius:2px; cursor:pointer; }
-  button.primary { background:var(--accent); border-color:var(--accent); color:#071007; font-weight:700; }
-  button:hover { border-color:var(--accent2); }
+  button.primary { background:linear-gradient(180deg,#eec26a,var(--accent)); border-color:var(--accent); color:#221603; font-weight:700; }
+  button.primary:hover { border-color:var(--accent2); box-shadow:0 0 12px rgba(47,230,200,.25); }
+  button:hover { border-color:var(--accent2); color:var(--accent2); }
   .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
   .muted { color:var(--muted); font-size:12px; }
   .tokens { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; }
@@ -38,7 +41,7 @@
   .dot.on { background:var(--accent); }
   a { color:var(--accent2); }
   .stage-chip { font-size:10px; border:1px solid var(--border); padding:2px 6px; border-radius:2px; text-transform:uppercase; letter-spacing:.05em; }
-  #map-board { position:relative; aspect-ratio:16/9; border:1px solid var(--border); background:#141816; overflow:hidden; border-radius:2px; cursor:grab; }
+  #map-board { position:relative; aspect-ratio:16/9; border:1px solid var(--border); background:#07231f; overflow:hidden; border-radius:2px; cursor:grab; }
   #map-canvas { position:absolute; inset:0; transform-origin:0 0; will-change:transform; }
   .map-token-dial { position:absolute; top:-9px; right:-14px; display:flex; gap:2px; }
   .map-token-dial button { width:17px; height:17px; padding:0; font-size:11px; line-height:1; border-radius:2px; }
@@ -50,7 +53,7 @@
   #map-img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
   #map-grid-overlay { position:absolute; inset:0; pointer-events:none; background-image:linear-gradient(rgba(255,255,255,.08) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.08) 1px,transparent 1px); background-size:40px 40px; }
   #map-tokens { position:absolute; inset:0; }
-  .map-token { position:absolute; transform:translate(-50%,-50%); width:34px; height:34px; border-radius:50%; border:2px solid var(--accent2); background:rgba(10,14,10,.85); color:var(--text); font-weight:800; font-size:12px; display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:none; user-select:none; }
+  .map-token { position:absolute; transform:translate(-50%,-50%); width:34px; height:34px; border-radius:50%; border:2px solid var(--accent2); background:rgba(4,16,15,.85); color:var(--text); font-weight:800; font-size:12px; display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:none; user-select:none; }
   .map-token.active { outline:2px solid var(--accent); }
   .map-token.npc { border-color:#d8a93c; border-radius:6px; }
   #map-empty { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; padding:12px; }
@@ -112,7 +115,7 @@
       </div>
       <div id="map-gm-controls" class="row" style="margin-top:8px;">
         <label style="margin:0;"><span>Upload map image</span><input id="map-upload" type="file" accept="image/png,image/jpeg,image/webp" style="width:auto;"></label>
-        <button id="map-generate" type="button">Generate site map</button>
+        <button id="map-generate" type="button" title="Quick procedural floorplan (rooms + corridors) to drop tokens on">Generate rough site map</button>
         <label style="margin:0;"><span>Set map</span><select id="map-asset-select" style="width:auto;"></select></label>
         <button id="map-grid-toggle" type="button">Toggle grid</button>
         <button id="map-clear" type="button">Clear map</button>
@@ -174,13 +177,13 @@
   const params = new URLSearchParams(location.search);
   let game = params.get('game') || localStorage.getItem('sheet-bridge-game') || 'soulbound';
   let campaignId = params.get('campaign') || localStorage.getItem('qwen-hub-campaign:' + game) || '';
-  const sameOriginHub = (location.hostname === '127.0.0.1' || location.hostname === 'localhost') && location.port === '3000';
-  const API = sameOriginHub ? '' : 'http://127.0.0.1:3000';
+  const sameOriginHub = (location.hostname === '127.0.0.1' || location.hostname === 'localhost') && Boolean(location.port);
+  const API = sameOriginHub ? '' : 'http://127.0.0.1:3210';
   let connected = false;
   let state = null;
   let sheets = [];
   let selectedSheetId = null;
-  let role = localStorage.getItem('vtt-role') || 'player';
+  let role = params.get('role') || localStorage.getItem('vtt-role') || 'player';
   let assets = [];
   let runCache = null;
   let runTimer = null;
@@ -191,7 +194,7 @@
     fetch(API + '/api/gm/run', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ game: p._game, campaignId: p._cid, kind: 'all', session: p.session, clocks: p.clocks, npcs: p.npcs, vtt: p.vtt }) })
       .then(r => r.ok ? r.json() : Promise.reject(new Error('run save ' + r.status)))
       .then(b => { if (b?.run) runCache = b.run; })
-      .catch(() => { if (!pendingVttSync) pendingVttSync = p; });
+      .catch(() => { if (!pendingVttSync) pendingVttSync = p; const ms = $('map-status'); if (ms) ms.textContent = 'Board save failed — will retry on the next change.'; });
   }
   function queueRunPost(payload){
     if (!connected) return;
@@ -227,16 +230,24 @@
   function initials(name){ return String(name || '?').trim().split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase(); }
   function setStatus(txt, on){ $('status-text').textContent = txt; $('dot').className = 'dot' + (on ? ' on' : ''); }
 
-  async function fetchAll(){
+  let assetsLoaded = false;
+  let lastRenderStamp = '';
+  async function fetchAll({ forceAssets = false } = {}){
     try {
       const r = await fetch(API + '/api/gm/state?game=' + encodeURIComponent(game) + (campaignId ? '&campaign=' + encodeURIComponent(campaignId) : ''), { headers: { 'Accept': 'application/json' } });
       if (!r.ok) throw new Error('state ' + r.status);
       state = await r.json();
       connected = true;
-      campaignId = state.activeCampaign?.id || campaignId || '';
+      campaignId = campaignId || state.activeCampaign?.id || '';
       sheets = state.sheets || [];
       runCache = state.run || null;
-      try { const ar = await fetch(API + '/api/gm/assets?game=' + encodeURIComponent(game) + (campaignId ? '&campaign=' + encodeURIComponent(campaignId) : '')); if (ar.ok) assets = (await ar.json()).assets || []; } catch {}
+      // Assets are base64 images: refetch only on first load, after an upload/
+      // delete, or when the map id points at something not loaded yet. Polling
+      // them every 3s made the board janky for no new information.
+      const wantedMap = state.run?.vtt?.mapAssetId || '';
+      if (forceAssets || !assetsLoaded || (wantedMap && !assets.some(a => a.id === wantedMap))) {
+        try { const ar = await fetch(API + '/api/gm/assets?game=' + encodeURIComponent(game) + (campaignId ? '&campaign=' + encodeURIComponent(campaignId) : '')); if (ar.ok) { assets = (await ar.json()).assets || []; assetsLoaded = true; } } catch {}
+      }
       setStatus('Connected — live board (' + game + (state.activeCampaign ? ' · ' + state.activeCampaign.name : ' · no campaign') + ')', true);
     } catch (e) {
       connected = false;
@@ -244,8 +255,22 @@
       try { const v = JSON.parse(localStorage.getItem('sheet-bridge:' + game + ':' + (campaignId || 'local')) || '[]'); sheets = Array.isArray(v) ? v : []; } catch { sheets = []; }
       setStatus('Offline — local board (hub unreachable at ' + API + ')', false);
     }
-    renderCampaigns();
-    renderAll();
+    // Re-render only when something actually changed: a blind rebuild every 3s
+    // steals clicks from under the pointer and churns the whole board.
+    const stamp = JSON.stringify({
+      campaign: state?.activeCampaign?.id,
+      campaigns: (state?.campaigns || []).length,
+      sheets: (state?.sheets || []).map(s => s.id + ':' + s.updatedAt),
+      run: state?.run,
+      notes: (state?.notes || []).map(n => n.id + ':' + n.updatedAt),
+      assets: assets.map(a => a.id),
+      role,
+    });
+    if (stamp !== lastRenderStamp) {
+      lastRenderStamp = stamp;
+      renderCampaigns();
+      renderAll();
+    }
   }
   function renderCampaigns(){
     const sel = $('campaign-select');
@@ -271,6 +296,7 @@
     if (obj) obj.readOnly = role !== 'gm';
     $('round-inc').disabled = role !== 'gm';
     $('round-dec').disabled = role !== 'gm';
+    $('next-turn').disabled = role !== 'gm';
     const npcs = loadNpcs();
     const active = npcs.find(n => n.active);
     $('active-turn-line').textContent = active ? ('Active turn: ' + (active.name || '?')) : (s.turn ? ('Active turn: ' + s.turn) : 'No active turn set.');
@@ -336,6 +362,7 @@
     npcs.forEach((n, i) => {
       const sub = [n.init ? 'Init ' + n.init : '', n.stat || ''].filter(Boolean).join(' · ');
       addToken(n.name || '(unnamed)', sub, '', () => {
+        if (role !== 'gm') return;
         const list = loadNpcs();
         list.forEach((x, j) => { x.active = j === i; });
         saveNpcs(list);
@@ -450,6 +477,24 @@
     assets.push(b.asset);
     return b.asset;
   }
+  // Raw camera/battle-map images turn into multi-MB base64 and hit the hub's
+  // body cap. Scale once here (longest edge 1920, JPEG) so ordinary uploads work.
+  async function imageFileToDataUrl(file, maxDim = 1920) {
+    try {
+      const bitmap = await createImageBitmap(file);
+      const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
+      const cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(bitmap.width * scale));
+      cv.height = Math.max(1, Math.round(bitmap.height * scale));
+      const g = cv.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
+      g.drawImage(bitmap, 0, 0, cv.width, cv.height);
+      bitmap.close?.();
+      return cv.toDataURL('image/jpeg', 0.85);
+    } catch {
+      return await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); });
+    }
+  }
   function generateSiteMapDataUrl(){
     let seed = (Date.now() % 2147483647) || 1;
     const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
@@ -477,7 +522,7 @@
     }
     for (const r of rooms) {
       g.fillStyle = '#263026'; g.fillRect(r.x, r.y, r.w, r.h);
-      g.strokeStyle = '#7fb36a'; g.lineWidth = 3; g.strokeRect(r.x, r.y, r.w, r.h);
+      g.strokeStyle = '#e0aa3e'; g.lineWidth = 3; g.strokeRect(r.x, r.y, r.w, r.h);
     }
     return cv.toDataURL('image/png');
   }
@@ -552,6 +597,7 @@
       const lab2 = document.createElement('span'); lab2.className = 'map-token-label'; lab2.textContent = n.name || 'NPC'; b.appendChild(lab2);
       place(b, 'npc:' + i + ':' + (n.name || ''), i, 68);
       attachMapTokenDrag(b, 'npc:' + i + ':' + (n.name || ''), () => {
+        if (role !== 'gm') return;
         const list = loadNpcs();
         list.forEach((x, j) => { x.active = j === i; });
         saveNpcs(list);
@@ -566,6 +612,7 @@
     el.addEventListener('pointerdown', (e) => {
       if (role !== 'gm') return;
       dragged = false;
+      suppressPoll = true;
       startX = e.clientX; startY = e.clientY;
       el.setPointerCapture(e.pointerId);
     });
@@ -592,10 +639,13 @@
         onClick();
       }
       dragged = false;
+      suppressPoll = false;
     });
+    el.addEventListener('pointercancel', () => { dragged = false; suppressPoll = false; });
   }
 
   let mapView = { scale: 1, tx: 0, ty: 0 };
+  let suppressPoll = false;
   function applyMapView(){
     const cv = $('map-canvas');
     if (cv) cv.style.transform = 'translate(' + mapView.tx + 'px,' + mapView.ty + 'px) scale(' + mapView.scale + ')';
@@ -628,7 +678,7 @@
           try {
             const r = await fetch(API + '/api/gm/assets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'delete', game, campaignId: campaignId || undefined, id: a.id, role: 'gm' }) });
             if (!r.ok) throw new Error('delete failed ' + r.status);
-            await fetchAll();
+            await fetchAll({ forceAssets: true });
           } catch (err) { const ms = $('map-status'); if (ms) ms.textContent = 'Handout delete failed: ' + err.message; }
         });
         row.appendChild(del);
@@ -653,12 +703,12 @@
     try { localStorage.setItem('sheet-bridge-game', game); } catch {}
     campaignId = localStorage.getItem('qwen-hub-campaign:' + game) || '';
     selectedSheetId = null;
-    await fetchAll();
+    await fetchAll({ forceAssets: true });
   });
   $('campaign-select').addEventListener('change', async () => {
     campaignId = $('campaign-select').value;
     selectedSheetId = null;
-    await fetchAll();
+    await fetchAll({ forceAssets: true });
   });
   $('scene-input').addEventListener('input', (e) => saveSession({ scene: e.target.value }));
   $('objective-input').addEventListener('input', (e) => saveSession({ objective: e.target.value }));
@@ -699,7 +749,7 @@
     if (!file) return;
     const status = (t) => { const el = $('map-status'); if (el) el.textContent = t; };
     try {
-      const dataUrl = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); });
+      const dataUrl = await imageFileToDataUrl(file);
       if (!connected) { status('Connect to the hub to store map assets (GM PC stays the source of truth).'); return; }
       const asset = await saveAsset(file.name || 'Uploaded map', dataUrl);
       saveVtt({ mapAssetId: asset.id });
@@ -714,7 +764,7 @@
       if (!connected) { status('Connect to the hub to store generated maps.'); return; }
       const asset = await saveAsset('Generated site map ' + new Date().toLocaleTimeString(), generateSiteMapDataUrl());
       saveVtt({ mapAssetId: asset.id });
-      status('Generated and set: ' + asset.name + ' — drag tokens to place them.');
+      status('Generated rough site map: ' + asset.name + ' — drag tokens to place them.');
       renderMap();
     } catch (err) { status('Generate failed: ' + err.message); }
   });
@@ -730,7 +780,7 @@
       const r = await fetch(API + '/api/gm/assets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'delete', game, campaignId: campaignId || undefined, id, role: 'gm' }) });
       if (!r.ok) throw new Error('delete failed ' + r.status);
       status('Map asset deleted.');
-      await fetchAll();
+      await fetchAll({ forceAssets: true });
     } catch (err) { status('Delete failed: ' + err.message); }
   });
 
@@ -743,6 +793,7 @@
     boardEl.addEventListener('pointerdown', (e) => {
       if (e.target.closest('.map-token')) return;
       panning = { x: e.clientX, y: e.clientY, tx: mapView.tx, ty: mapView.ty };
+      suppressPoll = true;
       boardEl.setPointerCapture(e.pointerId);
       boardEl.style.cursor = 'grabbing';
     });
@@ -752,7 +803,7 @@
       mapView.ty = panning.ty + (e.clientY - panning.y);
       applyMapView();
     });
-    const endPan = () => { panning = null; boardEl.style.cursor = 'grab'; };
+    const endPan = () => { panning = null; suppressPoll = false; boardEl.style.cursor = 'grab'; };
     boardEl.addEventListener('pointerup', endPan);
     boardEl.addEventListener('pointercancel', endPan);
   }
@@ -762,19 +813,22 @@
     const status = (t) => { const ms = $('map-status'); if (ms) ms.textContent = t; };
     try {
       if (!connected) { status('Connect to the hub to store handouts (GM PC stays the source of truth).'); return; }
-      const dataUrl = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); });
+      const dataUrl = await imageFileToDataUrl(file);
       const asset = await saveAsset('Handout: ' + (file.name || 'handout'), dataUrl);
       status('Handout uploaded: ' + asset.name);
-      await fetchAll();
+      await fetchAll({ forceAssets: true });
     } catch (err) { status('Handout upload failed: ' + err.message); }
     e.target.value = '';
   });
   $('handout-modal-close').addEventListener('click', () => { $('handout-modal').hidden = true; });
   $('handout-modal').addEventListener('click', (e) => { if (e.target === $('handout-modal')) $('handout-modal').hidden = true; });
 
+  // Poll only when idle: re-rendering under a focused control or an active token
+  // drag/pang was yanking the board out from under the GM's hands every 3s.
   setInterval(() => {
+    if (suppressPoll) return;
     const ae = document.activeElement;
-    if (ae && (ae.id === 'scene-input' || ae.id === 'objective-input' || ae.id === 'log-input')) return;
+    if (ae && ['INPUT', 'SELECT', 'TEXTAREA'].includes(ae.tagName)) return;
     fetchAll();
   }, 3000);
   fetchAll();

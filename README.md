@@ -2,7 +2,7 @@
 
 Character-sheet bridge + basic VTT board for the GM Desk hub (Soulbound · Dark Heresy · Delta Green).
 
-- `sheets/` — character sheet bridge: DM-gated creation stages (GM approves each stage; players fill only the open stage), live sync to the hub when reachable.
+- `sheets/` — character sheet bridge: DM-gated creation stages (GM approves each stage; players fill only the open stage), or per-sheet **free-fill creation** toggled by the GM so players can fill every field while the GM reads the steps aloud (stages stay as a checklist). Live sync to the hub when reachable; otherwise browser-local with JSON export/import.
 - `vtt/` — theatre-of-the-mind table board: scene, sheet/turn-order tokens over GM-provided or generated maps, clocks, quick log, open loops (GM view only).
 
 ## How it connects

@@ -445,8 +445,16 @@
       const incoming = Array.isArray(parsed) ? parsed : parsed.sheets;
       if (!Array.isArray(incoming)) throw new Error('No sheets array in file.');
       editingId = null; dirty = false;
-      for (const s of incoming) await saveSheet(s.name || 'Imported sheet', s.data || {});
-      $('form-note').textContent = 'Imported ' + incoming.length + ' sheet(s) into ' + (connected ? 'the hub campaign' : 'local storage') + '.';
+      const existing = new Set((connected ? sheets : loadLocal()).map(x => String(x.name || '').toLowerCase()));
+      let imported = 0, skipped = 0;
+      for (const s of incoming) {
+        const nm = s.name || 'Imported sheet';
+        if (existing.has(String(nm).toLowerCase())) { skipped++; continue; }
+        await saveSheet(nm, s.data || {});
+        existing.add(String(nm).toLowerCase());
+        imported++;
+      }
+      $('form-note').textContent = 'Imported ' + imported + ' sheet(s) into ' + (connected ? 'the hub campaign' : 'local storage') + (skipped ? ' (' + skipped + ' skipped — name already exists)' : '') + '.';
       await refresh(true);
     } catch (err) { $('form-note').textContent = 'Import failed: ' + err.message; }
     e.target.value = '';

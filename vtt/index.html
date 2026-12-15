@@ -40,6 +40,8 @@
   .stage-chip { font-size:10px; border:1px solid var(--border); padding:2px 6px; border-radius:2px; text-transform:uppercase; letter-spacing:.05em; }
   #map-board { position:relative; aspect-ratio:16/9; border:1px solid var(--border); background:#141816; overflow:hidden; border-radius:2px; cursor:grab; }
   #map-canvas { position:absolute; inset:0; transform-origin:0 0; will-change:transform; }
+  .map-token-dial { position:absolute; top:-9px; right:-14px; display:flex; gap:2px; }
+  .map-token-dial button { width:17px; height:17px; padding:0; font-size:11px; line-height:1; border-radius:2px; }
   .map-token .map-token-label { position:absolute; top:100%; left:50%; transform:translateX(-50%); margin-top:2px; font-size:10px; font-weight:700; color:var(--text); background:rgba(0,0,0,.65); padding:1px 5px; border-radius:2px; white-space:nowrap; pointer-events:none; }
   .handout-item { display:flex; gap:8px; align-items:center; width:100%; text-align:left; margin-bottom:6px; padding:8px 10px; }
   #handout-modal { position:fixed; inset:0; background:rgba(0,0,0,.88); display:flex; align-items:center; justify-content:center; z-index:60; flex-direction:column; gap:10px; }
@@ -513,12 +515,31 @@
     };
     sheets.forEach((sh, i) => {
       const b = document.createElement('button');
+      const pd = PRIMARY_DIAL[game];
       b.type = 'button'; b.className = 'map-token';
       b.textContent = initials(sh.name);
       b.title = sh.name;
       const lab1 = document.createElement('span'); lab1.className = 'map-token-label'; lab1.textContent = sh.name; b.appendChild(lab1);
       place(b, 'sheet:' + sh.id, i, 22);
       attachMapTokenDrag(b, 'sheet:' + sh.id, () => { selectedSheetId = sh.id; renderDetail(); });
+      if (pd) {
+        const ctl = document.createElement('span');
+        ctl.className = 'map-token-dial';
+        const minus = document.createElement('button'); minus.type = 'button'; minus.textContent = '−'; minus.title = 'Decrease ' + pd.label;
+        const plus = document.createElement('button'); plus.type = 'button'; plus.textContent = '+'; plus.title = 'Increase ' + pd.label;
+        const adj2 = async (delta) => {
+          const curV = Number(sh.data?.[pd.inc] || 0);
+          const prevData = sh.data;
+          sh.data = { ...sh.data, [pd.inc]: Math.max(0, curV + delta) };
+          try { await saveSheetDial(sh, pd.inc, sh.data[pd.inc]); }
+          catch (err) { sh.data = prevData; const ms = $('map-status'); if (ms) ms.textContent = 'Dial save refused: ' + err.message; }
+          renderTokens(); renderMap(); renderDetail();
+        };
+        minus.addEventListener('click', (e) => { e.stopPropagation(); adj2(-1); });
+        plus.addEventListener('click', (e) => { e.stopPropagation(); adj2(1); });
+        ctl.append(minus, plus);
+        b.appendChild(ctl);
+      }
       layer.appendChild(b);
     });
     npcs.forEach((n, i) => {
